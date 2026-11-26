@@ -33,7 +33,7 @@ enum Settings {
 
     static func register() {
         defaults.register(defaults: [
-            "shakeEnabled": false,
+            "shakeEnabled": true,
             "notchEnabled": true,
             "shakeSensitivity": 1,
             "removeAfterDrag": false,
@@ -62,9 +62,10 @@ enum Settings {
     /// Direction changes needed, and how far (in points) each swing must travel.
     static var shakeThresholds: (reversals: Int, travel: CGFloat) {
         switch defaults.integer(forKey: "shakeSensitivity") {
-        case 0: return (4, 40)
-        case 2: return (2, 18)
-        default: return (3, 28)
+        // Tuned for a trackpad, where long swings are awkward mid-drag.
+        case 0: return (3, 30)
+        case 2: return (2, 14)
+        default: return (2, 22)
         }
     }
 

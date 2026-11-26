@@ -57,7 +57,10 @@ final class ShakeDetector {
         guard !fired, NSPasteboard(name: .drag).changeCount != dragChangeCount else { return }
         let mouse = NSEvent.mouseLocation
         if Settings.notchEnabled, let zone = Self.notchZone(at: mouse) {
-            let target = zone.insetBy(dx: -24, dy: -16)
+            // Reach down well below the menu bar: at the very top edge macOS takes the drag for Mission Control.
+            var target = zone.insetBy(dx: -70, dy: 0)
+            target.origin.y -= Self.notchReach
+            target.size.height += Self.notchReach
             if target.contains(mouse) {
                 fired = true
                 glow.flare()
@@ -81,7 +84,8 @@ final class ShakeDetector {
         onShake?()
     }
 
-    private static let glowRange: CGFloat = 280
+    private static let glowRange: CGFloat = 220
+    private static let notchReach: CGFloat = 90
 
     /// The notch on MacBook displays, or a 200pt-wide top-center strip of the menu bar on other screens.
     static func notchZone(at point: NSPoint) -> NSRect? {

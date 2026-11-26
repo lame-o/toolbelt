@@ -30,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         registerShortcuts()
         ScreenshotWatcher.shared.refresh()
 
-        shake.onShake = { [weak self] in self?.newShelf() }
+        shake.onShake = { [weak self] in self?.newShelf(under: NSEvent.mouseLocation) }
         shake.onNotch = { [weak self] _ in self?.newShelf() }
         shake.start()
 
@@ -51,6 +51,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @discardableResult
     func newShelf() -> ShelfController {
         present(ShelfStore.shared.createShelf())
+    }
+
+    /// Opens a shelf with the pointer over its middle, so a file being dragged can be dropped without moving.
+    @discardableResult
+    func newShelf(under point: NSPoint) -> ShelfController {
+        let id = ShelfStore.shared.createShelf()
+        let controller = ShelfController(shelfID: id)
+        controllers[id] = controller
+        let height = controller.panel.frame.height
+        controller.showBelow(NSPoint(x: point.x, y: point.y + height / 2 + 6))
+        return controller
     }
 
     private var notchAnchor: NSPoint {

@@ -204,7 +204,7 @@ private struct SliceEditor: View {
 // MARK: Shelf
 
 private struct ShelfSettings: View {
-    @AppStorage("shakeEnabled") private var shakeEnabled = false
+    @AppStorage("shakeEnabled") private var shakeEnabled = true
     @AppStorage("notchEnabled") private var notchEnabled = true
     @AppStorage("shakeSensitivity") private var sensitivity = 1
     @AppStorage("removeAfterDrag") private var removeAfterDrag = false
@@ -213,8 +213,8 @@ private struct ShelfSettings: View {
     var body: some View {
         Form {
             Section("Opening a shelf") {
-                Toggle("Drag a file up to the notch to open a shelf", isOn: $notchEnabled)
-                Toggle("Shake the mouse while dragging to open a shelf", isOn: $shakeEnabled)
+                Toggle("Drag a file toward the notch to open a shelf", isOn: $notchEnabled)
+                Toggle("Shake the pointer while dragging to open a shelf under it", isOn: $shakeEnabled)
                 Picker("Shake sensitivity", selection: $sensitivity) {
                     Text("Low").tag(0)
                     Text("Medium").tag(1)
