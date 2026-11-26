@@ -27,6 +27,7 @@ final class PieController {
     private var openedAt = Date()
 
     var isVisible: Bool { panel.isVisible }
+    var frame: NSRect { panel.frame }
 
     init() {
         panel = PiePanel(contentRect: NSRect(x: 0, y: 0, width: Self.diameter, height: Self.diameter),

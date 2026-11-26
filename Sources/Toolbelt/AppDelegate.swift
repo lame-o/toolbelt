@@ -1,6 +1,7 @@
 import AppKit
 import Carbon
 import SwiftUI
+import ScreenCaptureKit
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -167,7 +168,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settingsWindow == nil {
             let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(router: settingsRouter)))
             window.title = "Toolbelt Settings"
-            window.styleMask = [.titled, .closable]
+            // Content runs under a clear title bar so the glass sidebar reaches the top, like System Settings.
+            window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.toolbar = NSToolbar(identifier: "settings")
+            window.toolbarStyle = .unified
             window.isReleasedWhenClosed = false
             window.center()
             settingsWindow = window
@@ -221,6 +227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             NSApp.terminate(nil)
         }
+        if let name = value("--settings-tab"), let tab = SettingsTab(rawValue: name) { settingsRouter.tab = tab }
         if args.contains("--settings") || value("--settings-snapshot") != nil {
             showSettings()
             if staged, let window = settingsWindow, let screen = stageWindow?.screen {
@@ -269,6 +276,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 controller.bringToFront()
             }
             shelf = controller
+        }
+        if let out = value("--shot") {
+            // Captures the staged scene with ScreenCaptureKit (needs Screen Recording), then quits.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { [weak self] in
+                guard let self else { return }
+                let rect = self.pie.isVisible ? self.pie.frame.insetBy(dx: -60, dy: -60) : self.captureRect(shelf: shelf)
+                guard let rect else { NSApp.terminate(nil); return }
+                let top = NSScreen.screens[0].frame.maxY - rect.maxY
+                let cgRect = CGRect(x: rect.minX, y: top, width: rect.width, height: rect.height)
+                Task { @MainActor in
+                    do {
+                        let image = try await SCScreenshotManager.captureImage(in: cgRect)
+                        let rep = NSBitmapImageRep(cgImage: image)
+                        try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
+                    } catch {
+                        FileHandle.standardError.write("capture failed: \(error)\n".data(using: .utf8)!)
+                        try? "capture failed: \(error)".write(toFile: out + ".err", atomically: true, encoding: .utf8)
+                    }
+                    NSApp.terminate(nil)
+                }
+            }
         }
         if let out = value("--rect-out") {
             // After the shelf has settled, write the area worth capturing.
