@@ -6,11 +6,13 @@ enum Settings {
 
     /// Every rebindable shortcut, with its default.
     enum Shortcut: String, CaseIterable {
-        case pie, newShelf, clipboardShelf, screenshotToClipboard, screenshotToShelf
+        case pie, grabFiles, pasteFiles, newShelf, clipboardShelf, screenshotToClipboard, screenshotToShelf
 
         var title: String {
             switch self {
             case .pie: return "Open the pie"
+            case .grabFiles: return "Grab files selected in Finder"
+            case .pasteFiles: return "Paste grabbed files"
             case .newShelf: return "New shelf"
             case .clipboardShelf: return "New shelf from clipboard"
             case .screenshotToClipboard: return "Screenshot to clipboard"
@@ -18,11 +20,13 @@ enum Settings {
             }
         }
 
-        var defaultCombo: KeyCombo {
+        var defaultCombo: KeyCombo? {
             switch self {
             case .pie: return KeyCombo(keyCode: kVK_ANSI_Grave, modifiers: optionKey)
+            case .grabFiles: return KeyCombo(keyCode: kVK_ANSI_C, modifiers: optionKey | shiftKey)
+            case .pasteFiles: return KeyCombo(keyCode: kVK_ANSI_V, modifiers: optionKey | shiftKey)
             case .newShelf: return KeyCombo(keyCode: kVK_ANSI_D, modifiers: optionKey | shiftKey)
-            case .clipboardShelf: return KeyCombo(keyCode: kVK_ANSI_V, modifiers: optionKey | shiftKey)
+            case .clipboardShelf: return nil
             case .screenshotToClipboard: return KeyCombo(keyCode: kVK_ANSI_S, modifiers: optionKey | shiftKey)
             case .screenshotToShelf: return KeyCombo(keyCode: kVK_ANSI_A, modifiers: optionKey | shiftKey)
             }

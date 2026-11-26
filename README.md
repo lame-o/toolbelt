@@ -14,7 +14,13 @@ Edit them in Settings > Pie (menu bar icon > Edit Pie…). Up to 10.
 ## Shelf
 
 The shelf is [Ledge](https://github.com/Jamesborlands/ledge) by James Borland (MIT): drag a file up to the notch,
-**⌥⇧D** for an empty shelf, **⌥⇧V** for a shelf holding the clipboard.
+**⌥⇧D** for an empty shelf, or shake a file while dragging it to open a shelf under the pointer.
+
+## Grab and paste files
+
+- **⌥⇧C** with files selected in Finder: they go on a shelf and the clipboard (as files, like Finder's Copy).
+- **⌥⇧V** in Slack, Claude, Mail, etc.: attaches them, as if you'd dragged them out of the shelf.
+  Selected shelf items only, if any are selected. Needs Accessibility (asked on first use).
 
 ## Screenshots
 

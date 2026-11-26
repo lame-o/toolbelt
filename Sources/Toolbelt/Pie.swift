@@ -27,10 +27,12 @@ struct PieSlice: Codable, Identifiable, Hashable {
 }
 
 enum BuiltinAction: String, CaseIterable {
-    case screenshotToClipboard, screenshotToShelf, windowToClipboard, latestScreenshot, newShelf, clipboardShelf
+    case grabFiles, pasteFiles, screenshotToClipboard, screenshotToShelf, windowToClipboard, latestScreenshot, newShelf, clipboardShelf
 
     var title: String {
         switch self {
+        case .grabFiles: return "Grab Files"
+        case .pasteFiles: return "Paste Files"
         case .screenshotToClipboard: return "Screenshot to Clipboard"
         case .screenshotToShelf: return "Screenshot to Shelf"
         case .windowToClipboard: return "Window to Clipboard"
@@ -42,6 +44,8 @@ enum BuiltinAction: String, CaseIterable {
 
     var detail: String {
         switch self {
+        case .grabFiles: return "Put the files selected in Finder on a shelf and the clipboard"
+        case .pasteFiles: return "Attach the grabbed files in the app in front"
         case .screenshotToClipboard: return "Select an area; it's ready to paste"
         case .screenshotToShelf: return "Select an area; it's copied and put on a shelf to drag"
         case .windowToClipboard: return "Click a window; it's ready to paste"
@@ -53,6 +57,8 @@ enum BuiltinAction: String, CaseIterable {
 
     var symbol: String {
         switch self {
+        case .grabFiles: return "hand.raised"
+        case .pasteFiles: return "paperclip"
         case .screenshotToClipboard: return "camera.viewfinder"
         case .screenshotToShelf: return "photo.badge.plus"
         case .windowToClipboard: return "macwindow"
@@ -173,6 +179,8 @@ enum SliceRunner {
     static func perform(_ action: BuiltinAction) {
         let app = AppDelegate.shared!
         switch action {
+        case .grabFiles: FileClip.grab()
+        case .pasteFiles: FileClip.paste()
         case .screenshotToClipboard: Screenshots.capture(.area, toShelf: false)
         case .screenshotToShelf: Screenshots.capture(.area, toShelf: true)
         case .windowToClipboard: Screenshots.capture(.window, toShelf: false)
@@ -203,16 +211,6 @@ enum SliceRunner {
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.setString(text, forType: .string)
-        guard AXIsProcessTrusted() else { return }
-        // Give the pie a moment to close so the keystroke lands in the app underneath.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-            let source = CGEventSource(stateID: .combinedSessionState)
-            let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: true)
-            let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: false)
-            down?.flags = .maskCommand
-            up?.flags = .maskCommand
-            down?.post(tap: .cghidEventTap)
-            up?.post(tap: .cghidEventTap)
-        }
+        Keystroke.commandV()
     }
 }

@@ -12,8 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: NSWindow?
     private let settingsRouter = SettingsRouter()
     let pie = PieController()
-    /// The shelf screenshots collect on while it stays open.
-    private var screenshotShelfID: UUID?
+    /// The shelf grabbed files and screenshots collect on while it stays open.
+    private var pocketShelfID: UUID?
 
     var openShelfIDs: Set<UUID> { Set(controllers.keys) }
 
@@ -116,6 +116,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .pie:
                 registered = HotKeyCenter.shared.register(name, combo, onPress: { [weak self] in self?.pie.hotKeyPressed() },
                                                           onRelease: { [weak self] in self?.pie.hotKeyReleased() })
+            case .grabFiles:
+                registered = HotKeyCenter.shared.register(name, combo, onPress: { FileClip.grab() })
+            case .pasteFiles:
+                registered = HotKeyCenter.shared.register(name, combo, onPress: { FileClip.paste() })
             case .newShelf:
                 registered = HotKeyCenter.shared.register(name, combo, onPress: { [weak self] in self?.newShelf() })
             case .clipboardShelf:
@@ -132,14 +136,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Adds files to the screenshot shelf if it's still open, else opens a new one. `moveIntoStore` hands the
     /// files to the shelf (they're deleted with it); otherwise they're referenced where they are.
-    func showOnScreenshotShelf(_ urls: [URL], moveIntoStore: Bool) {
+    func showOnPocketShelf(_ urls: [URL], moveIntoStore: Bool) {
         let controller: ShelfController
-        if let id = screenshotShelfID, let open = controllers[id] {
+        if let id = pocketShelfID, let open = controllers[id] {
             controller = open
             controller.bringToFront()
         } else {
             controller = newShelf()
-            screenshotShelfID = controller.shelfID
+            pocketShelfID = controller.shelfID
         }
         let items: [ShelfItem] = urls.compactMap { url in
             guard moveIntoStore else { return ShelfItem(url: url, owned: false) }
@@ -148,6 +152,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return ShelfItem(url: dest, owned: true)
         }
         ShelfStore.shared.add(items, to: controller.shelfID)
+    }
+
+    /// Where "Paste grabbed files" takes files from: the pocket shelf, else the most recently changed open shelf.
+    var pasteSourceShelf: ShelfController? {
+        if let id = pocketShelfID, let pocket = controllers[id], !pocket.items.isEmpty { return pocket }
+        return controllers.values
+            .filter { !$0.items.isEmpty }
+            .max { (ShelfStore.shared.shelf($0.shelfID)?.updatedAt ?? .distantPast) < (ShelfStore.shared.shelf($1.shelfID)?.updatedAt ?? .distantPast) }
     }
 
     func showSettings(tab: SettingsTab? = nil) {

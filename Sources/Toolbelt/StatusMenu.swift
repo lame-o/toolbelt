@@ -37,6 +37,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         }
         menu.addItem(ClosureMenuItem(titled("New Shelf", .newShelf), symbol: "tray.and.arrow.down") { app.newShelf() })
         menu.addItem(ClosureMenuItem(titled("New Shelf from Clipboard", .clipboardShelf), symbol: "doc.on.clipboard") { app.newShelfFromClipboard() })
+        menu.addItem(ClosureMenuItem(titled("Grab Files from Finder", .grabFiles), symbol: "hand.raised") { FileClip.grab() })
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem(titled("Screenshot to Clipboard", .screenshotToClipboard), symbol: "camera.viewfinder") {
             // Let the menu finish closing before the crosshair appears.

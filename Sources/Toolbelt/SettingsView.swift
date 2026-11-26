@@ -224,6 +224,12 @@ private struct ShelfSettings: View {
                 ShortcutRow(shortcut: .newShelf)
                 ShortcutRow(shortcut: .clipboardShelf)
             }
+            Section {
+                ShortcutRow(shortcut: .grabFiles)
+                ShortcutRow(shortcut: .pasteFiles)
+                Text("Select files in Finder and grab them: they go on a shelf and the clipboard. Then paste in Slack, Claude, Mail or anywhere to attach the actual files. If you select items on the shelf, only those are pasted.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } header: { Text("Grab and paste files") }
             Section("Shelves") {
                 Toggle("Remove items from the shelf after dragging them out", isOn: $removeAfterDrag)
                 Stepper("Keep up to \(historyLimit) recent shelves", value: $historyLimit, in: 10...200, step: 10)

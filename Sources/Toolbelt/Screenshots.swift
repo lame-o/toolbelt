@@ -24,7 +24,7 @@ enum Screenshots {
                 guard FileManager.default.fileExists(atPath: file.path) else { return }
                 copyImage(at: file)
                 if toShelf {
-                    AppDelegate.shared.showOnScreenshotShelf([file], moveIntoStore: true)
+                    AppDelegate.shared.showOnPocketShelf([file], moveIntoStore: true)
                 } else {
                     try? FileManager.default.removeItem(at: file)
                 }
@@ -36,7 +36,7 @@ enum Screenshots {
     static func latestToClipboardAndShelf() {
         guard let latest = newestScreenshots(since: .distantPast).first else { NSSound.beep(); return }
         copyImage(at: latest)
-        AppDelegate.shared.showOnScreenshotShelf([latest], moveIntoStore: false)
+        AppDelegate.shared.showOnPocketShelf([latest], moveIntoStore: false)
     }
 
     /// Puts the image on the clipboard as PNG and TIFF, the same way the system's "copy" capture does.
@@ -159,6 +159,6 @@ final class ScreenshotWatcher {
             lastSeen = created
         }
         if Settings.copyNewScreenshots { Screenshots.copyImage(at: newest) }
-        if Settings.shelfNewScreenshots { AppDelegate.shared.showOnScreenshotShelf(fresh.reversed(), moveIntoStore: false) }
+        if Settings.shelfNewScreenshots { AppDelegate.shared.showOnPocketShelf(fresh.reversed(), moveIntoStore: false) }
     }
 }
