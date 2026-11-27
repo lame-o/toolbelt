@@ -15,6 +15,13 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/lame-o/toolbelt/releases/latest"><b>Download</b></a> ·
+  <a href="#shortcuts">Shortcuts</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#build-from-source">Build from source</a>
+</p>
+
+<p align="center">
   <img src="docs/pie.png" width="460" alt="The Toolbelt pie: app icons around a Liquid Glass ring, with Google Chrome highlighted">
 </p>
 
@@ -26,6 +33,20 @@ no account and sends nothing anywhere.
 - **File shelf.** Shake a file while you drag it and a shelf opens under the pointer.
 - **Grab and paste files.** Take files from Finder with one shortcut, then attach them in Slack, Claude or Mail with another.
 - **Screenshots to the clipboard.** Take a screenshot and paste it straight into a chat.
+
+## Shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| <kbd>⌥</kbd> <kbd>`</kbd> | Open the pie (hold and flick, or tap and pick) |
+| <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>S</kbd> | Screenshot an area to the clipboard |
+| <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>A</kbd> | Screenshot an area to the clipboard and a shelf |
+| <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>C</kbd> | Grab the files selected in Finder |
+| <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>V</kbd> | Paste the grabbed files as attachments |
+| <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>D</kbd> | Open an empty shelf |
+| Shake while dragging | Open a shelf under the pointer |
+
+Every shortcut can be changed or turned off in Settings. Everything is also in the menu bar menu.
 
 ## Pie launcher
 
@@ -78,7 +99,12 @@ the same as dragging them in. Select items on the shelf first to paste only thos
 | <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>A</kbd> | Same, and it also opens on a shelf so you can drag it into an upload. |
 
 Screenshots you take with the system's <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>4</kbd> are copied to the clipboard too, and still
-save to your Desktop as usual. Toolbelt watches the folder with a kernel event, not a timer.
+save to your Desktop as usual. Toolbelt watches the folder with a kernel event, not a timer. The pie can also hold
+Window to Clipboard and Latest Screenshot.
+
+<p align="center">
+  <img src="docs/settings-screenshots.png" width="720" alt="Screenshot settings: capture shortcuts and options for system screenshots">
+</p>
 
 ## Settings
 
@@ -87,12 +113,24 @@ the right page in System Settings.
 
 <p align="center">
   <img src="docs/settings-shelf.png" width="49%" alt="Shelf settings: shake while dragging, sensitivity, notch, and grab and paste shortcuts">
-  <img src="docs/settings-screenshots.png" width="49%" alt="Screenshot settings: capture shortcuts and options for system screenshots">
+  <img src="docs/settings-general.png" width="49%" alt="General settings: open at login, permission status with Allow buttons, and About">
 </p>
 
 ## Install
 
-Needs macOS 26 Tahoe or later on Apple silicon, and Xcode or the Command Line Tools. Building takes under a minute.
+Needs macOS 26 Tahoe or later on Apple silicon.
+
+1. Download `Toolbelt.zip` from the [latest release](https://github.com/lame-o/toolbelt/releases/latest) and unzip it.
+2. Move `Toolbelt.app` to Applications and open it.
+3. Toolbelt isn't notarized by Apple, so macOS blocks it the first time. Open System Settings > Privacy & Security,
+   scroll down and click **Open Anyway**.
+
+Toolbelt lives in the menu bar and adds itself to Login Items on first launch. You can turn that off in
+Settings > General.
+
+### Build from source
+
+Needs Xcode or the Command Line Tools. Building takes under a minute.
 
 ```sh
 git clone https://github.com/lame-o/toolbelt.git
@@ -100,8 +138,7 @@ cd toolbelt
 ./build.sh --install
 ```
 
-That builds `Toolbelt.app`, copies it to Applications and opens it. Toolbelt adds itself to Login Items on first
-launch; you can turn that off in Settings > General.
+That builds `Toolbelt.app`, copies it to Applications and opens it.
 
 ### Permissions
 
@@ -140,6 +177,16 @@ security import /tmp/cs.p12 -k ~/Library/Keychains/login.keychain-db -P x -T /us
 rm /tmp/cs.key /tmp/cs.p12
 ```
 
+### Uninstall
+
+Turn off **Open Toolbelt at login** in Settings > General, quit from the menu bar, and delete `Toolbelt.app`. To
+remove its settings and saved shelves too:
+
+```sh
+defaults delete io.github.lame-o.toolbelt
+rm -rf ~/Library/Application\ Support/Toolbelt
+```
+
 ## How it's built
 
 There's no Xcode project and no dependencies: `build.sh` calls `swiftc` on `Sources/Toolbelt` and assembles the bundle.
@@ -156,6 +203,8 @@ There's no Xcode project and no dependencies: `build.sh` calls `swiftc` on `Sour
 
 Event monitors and timers only run while they're needed (while the pie is open, or while the mouse button is held
 down), so Toolbelt sits at 0% CPU the rest of the time.
+
+`scripts/snapshots.sh` retakes the screenshots in `docs/`, and `scripts/make_icon.swift` draws the app icon.
 
 ## Credits
 
