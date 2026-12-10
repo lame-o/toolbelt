@@ -13,6 +13,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: NSWindow?
     private let settingsRouter = SettingsRouter()
     let pie = PieController()
+    let clipboard = ClipboardPanelController()
+    let snippets = SnippetPanelController()
+    let files = FilesPanelController()
     /// The shelf grabbed files and screenshots collect on while it stays open.
     private var pocketShelfID: UUID?
 
@@ -25,11 +28,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Settings.register()
+        installEditMenu()
         ShelfStore.shared.prune(keeping: [])
         statusMenu.install()
 
         registerShortcuts()
         ScreenshotWatcher.shared.refresh()
+        ClipboardWatcher.shared.refresh()
+        SnippetExpander.shared.refresh()
 
         shake.onShake = { [weak self] in self?.newShelf(under: NSEvent.mouseLocation) }
         shake.onNotch = { [weak self] _ in self?.newShelf() }
@@ -41,6 +47,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         handleTestArguments()
+    }
+
+    /// A menu bar app has no menus of its own, and without an Edit menu ⌘V, ⌘C, ⌘X, ⌘A and ⌘Z do nothing
+    /// in its text fields. This one is never shown; it's there for the shortcuts.
+    private func installEditMenu() {
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let main = NSMenu()
+        main.addItem(NSMenuItem()) // the app menu's slot
+        let item = NSMenuItem()
+        item.submenu = edit
+        main.addItem(item)
+        NSApp.mainMenu = main
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        ClipStore.shared.saveNow()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -129,6 +159,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 registered = HotKeyCenter.shared.register(name, combo, onPress: { Screenshots.capture(.area, toShelf: false) })
             case .screenshotToShelf:
                 registered = HotKeyCenter.shared.register(name, combo, onPress: { Screenshots.capture(.area, toShelf: true) })
+            case .clipboardHistory:
+                registered = HotKeyCenter.shared.register(name, combo, onPress: { [weak self] in self?.clipboard.toggle() })
+            case .snippets:
+                registered = HotKeyCenter.shared.register(name, combo, onPress: { [weak self] in self?.snippets.toggle() })
+            case .files:
+                registered = HotKeyCenter.shared.register(name, combo, onPress: { [weak self] in self?.files.toggle() })
             }
             ok = ok && registered
         }
@@ -182,6 +218,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
+    /// Opens Settings on the snippet editor, for a new snippet or an existing one.
+    func editSnippet(_ snippet: Snippet) {
+        showSettings(tab: .snippets)
+        settingsRouter.editingSnippet = snippet
+    }
+
     func showAbout() {
         NSApp.activate(ignoringOtherApps: true)
         NSApp.orderFrontStandardAboutPanel(options: [
@@ -195,7 +237,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// opens Settings, `--appearance light|dark` forces one. `--stage` puts a plain backdrop behind everything
     /// (so screenshots show nothing personal), `--glow` holds the notch glow, and `--rect-out file` writes the
     /// rect to screenshot as `x,y,w,h` for `screencapture -R`. `--settings-snapshot`/`--glow-snapshot out.png`
-    /// render those views straight to a PNG.
+    /// render those views straight to a PNG. `--clipboard-history` opens the clipboard history, and
+    /// `--clipboard-snapshot out.png` renders it; `--snippets` and `--snippets-snapshot` do the same for the
+    /// snippet search, `--files` and `--files-snapshot` do it for the file browser (`--files-select name` picks a file and
+    /// `--files-expand` opens its preview up), and `--snippet-expand text` prints a snippet with its placeholders filled in.
     private func handleTestArguments() {
         let args = CommandLine.arguments
         func value(_ flag: String) -> String? {
@@ -213,6 +258,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             pie.openForTesting(at: NSPoint(x: screen.frame.midX, y: screen.frame.midY), highlight: highlight)
         }
         if args.contains("--settings-pie") { showSettings(tab: .pie) }
+        if let text = value("--snippet-expand") {
+            let result = SnippetText.expand(text, clipboard: "CLIP{cursor}")
+            print("\(result.text)|back=\(result.cursorBack)")
+            fflush(stdout)
+            NSApp.terminate(nil)
+        }
+        if args.contains("--files") || value("--files-snapshot") != nil {
+            files.open()
+            files.setUpForTesting(select: value("--files-select"), expand: args.contains("--files-expand"))
+            if let out = value("--files-snapshot") {
+                Self.snapshot(after: 2.5, files.contentView, to: URL(fileURLWithPath: out)) { [files] in
+                    FileHandle.standardError.write("files window open: \(files.isVisible)\n".data(using: .utf8)!)
+                }
+            }
+        }
+        if args.contains("--snippets") || value("--snippets-snapshot") != nil {
+            snippets.open()
+            if let out = value("--snippets-snapshot") {
+                Self.snapshot(after: 1.2, snippets.contentView, to: URL(fileURLWithPath: out)) {}
+            }
+        }
+        if args.contains("--clipboard-history") || value("--clipboard-snapshot") != nil {
+            clipboard.open()
+            if let out = value("--clipboard-snapshot") {
+                Self.snapshot(after: 1.2, clipboard.contentView, to: URL(fileURLWithPath: out)) { [clipboard] in
+                    FileHandle.standardError.write("clipboard first responder: \(clipboard.firstResponderDescription)\n".data(using: .utf8)!)
+                }
+            }
+        }
         if let out = value("--pie-snapshot") {
             let model = PieModel()
             model.slices = PieStore.shared.slices
@@ -300,7 +374,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if let out = value("--rect-out") {
             // After the shelf has settled, write the area worth capturing.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
                 guard let self, let rect = self.captureRect(shelf: shelf) else { return }
                 let top = NSScreen.screens[0].frame.maxY - rect.maxY
                 let text = [rect.minX, top, rect.width, rect.height].map { String(Int($0.rounded())) }.joined(separator: ",")

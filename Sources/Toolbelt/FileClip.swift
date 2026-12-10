@@ -78,7 +78,7 @@ enum FileClip {
 /// so a manual ⌘V still works.
 @MainActor
 enum Keystroke {
-    static func commandV() {
+    static func commandV(then: (() -> Void)? = nil) {
         guard AXIsProcessTrusted() else {
             let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
             _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
@@ -93,6 +93,20 @@ enum Keystroke {
             up?.flags = .maskCommand
             down?.post(tap: .cghidEventTap)
             up?.post(tap: .cghidEventTap)
+            then?()
+        }
+    }
+
+    /// Presses a key on its own, `count` times, whatever modifiers are held.
+    static func tap(_ key: Int, count: Int) {
+        guard AXIsProcessTrusted(), count > 0 else { return }
+        let source = CGEventSource(stateID: .hidSystemState)
+        for _ in 0..<count {
+            for keyDown in [true, false] {
+                let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(key), keyDown: keyDown)
+                event?.flags = []
+                event?.post(tap: .cghidEventTap)
+            }
         }
     }
 

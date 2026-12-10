@@ -33,6 +33,9 @@ no account and sends nothing anywhere.
 - **File shelf.** Shake a file while you drag it and a shelf opens under the pointer.
 - **Grab and paste files.** Take files from Finder with one shortcut, then attach them in Slack, Claude or Mail with another.
 - **Screenshots to the clipboard.** Take a screenshot and paste it straight into a chat.
+- **Clipboard history.** Search everything you copied and paste it again.
+- **Snippets.** Save text you reuse, then paste it from a search or by typing a keyword.
+- **File browser.** Your downloads and saved files sorted by type with a live preview, without moving any of them.
 
 ## Shortcuts
 
@@ -44,6 +47,9 @@ no account and sends nothing anywhere.
 | <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>C</kbd> | Grab the files selected in Finder |
 | <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>V</kbd> | Paste the grabbed files as attachments |
 | <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>D</kbd> | Open an empty shelf |
+| <kbd>⌥</kbd> <kbd>V</kbd> | Open the clipboard history |
+| <kbd>⌥</kbd> <kbd>S</kbd> | Search snippets |
+| <kbd>⌥</kbd> <kbd>F</kbd> | Browse files |
 | Shake while dragging | Open a shelf under the pointer |
 
 Every shortcut can be changed or turned off in Settings. Everything is also in the menu bar menu.
@@ -106,6 +112,71 @@ Window to Clipboard and Latest Screenshot.
   <img src="docs/settings-screenshots.png" width="720" alt="Screenshot settings: capture shortcuts and options for system screenshots">
 </p>
 
+## Clipboard history
+
+Press <kbd>⌥</kbd> <kbd>V</kbd> to see what you've copied: text, links, colors, images and files, newest first,
+with a preview and where each one came from. Type to search, or press <kbd>Tab</kbd> to show one type.
+Toolbelt reads the text in copied images on your Mac, so a screenshot turns up when you search for words in it.
+
+| Key | What it does |
+| --- | --- |
+| <kbd>↩</kbd> | Paste into the app in front |
+| <kbd>⌘</kbd> <kbd>↩</kbd> | Copy without pasting |
+| <kbd>⇧</kbd> <kbd>↩</kbd> | Paste as plain text |
+| <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>P</kbd> | Pin or unpin (pinned entries stay at the top and never expire) |
+| <kbd>⌃</kbd> <kbd>X</kbd> | Delete the entry |
+
+The history stays on your Mac, in `~/Library/Application Support/Toolbelt/Clipboard`. Entries are kept for 30 days
+unless you change that in Settings, where you can also clear the history or turn it off. Anything a password manager
+marks as private is never saved. macOS has no clipboard notification, so Toolbelt compares the clipboard's change
+count twice a second, which doesn't register as CPU use.
+
+## Snippets
+
+Save text you type again and again in Settings > Snippets: a name, the text and an optional keyword.
+
+- **Type the keyword** in any app (say `;sig`) and it's replaced with the snippet. Start keywords with a symbol so
+  they never fire in the middle of a normal word. One keyword can't start with another.
+- **Or press <kbd>⌥</kbd> <kbd>S</kbd>** to search your snippets. <kbd>↩</kbd> pastes into the app in front,
+  <kbd>⌘</kbd> <kbd>↩</kbd> copies, <kbd>⌘</kbd> <kbd>N</kbd> makes a new one, <kbd>⌘</kbd> <kbd>E</kbd> edits and
+  <kbd>⌃</kbd> <kbd>X</kbd> deletes.
+
+Snippets can hold placeholders that are filled in when they're pasted:
+
+| Placeholder | Becomes |
+| --- | --- |
+| `{clipboard}` | What's on the clipboard |
+| `{date}`, `{time}`, `{datetime}`, `{day}` | Today's date, the time, both, or the weekday |
+| `{uuid}` | A new UUID |
+| `{cursor}` | Where the cursor ends up after pasting |
+
+Pasting a snippet leaves your clipboard as it was. Keyword expansion needs the Accessibility permission, because
+macOS only shows other apps' typing to apps that have it. Toolbelt listens only while a snippet has a keyword, keeps
+just the last few characters in memory and writes none of it down.
+
+## File browser
+
+Press <kbd>⌥</kbd> <kbd>F</kbd> for a tidy view of your Downloads and Desktop: newest first, searchable, and filtered to
+one file type with <kbd>Tab</kbd>. Toolbelt only reads the folders. Nothing is moved or renamed, so a file's path is
+the same the moment it lands as it is a month later. Add or remove folders in Settings > Files.
+
+The right side is the preview Finder shows for Space (PDFs, images, video, documents, text), and it's there as you
+arrow through the list.
+
+| Key | What it does |
+| --- | --- |
+| <kbd>Space</kbd> | Open the preview up to fill the window, and back |
+| <kbd>←</kbd> <kbd>→</kbd> | Move through an HTML slide deck while its preview is opened up |
+| <kbd>↩</kbd> | Paste the file into the app in front, as an attachment |
+| <kbd>⌘</kbd> <kbd>↩</kbd> | Copy the file |
+| <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>C</kbd> | Copy its path |
+| <kbd>⌘</kbd> <kbd>O</kbd> | Open it |
+| <kbd>⌘</kbd> <kbd>R</kbd> | Show it in Finder |
+
+You can also drag a file out of the list. HTML files are drawn as a still page until you press Space: only then do
+their scripts run and can they load anything from the network, since most of what sits in Downloads came from the
+internet. Toolbelt reads the text in pictures here too, so searching finds a screenshot by the words in it.
+
 ## Settings
 
 Every shortcut can be changed or turned off. Settings also shows which permissions are granted and links straight to
@@ -147,9 +218,10 @@ macOS asks for each one the first time you use the feature that needs it:
 | Permission | Needed for |
 | --- | --- |
 | Screen Recording | The screenshot shortcuts |
-| Accessibility | Pasting grabbed files and text snippets (Toolbelt presses <kbd>⌘V</kbd> for you) |
+| Accessibility | Pasting grabbed files, snippets and clipboard history entries (Toolbelt presses <kbd>⌘V</kbd> for you), and expanding snippet keywords |
 | Automation (Finder) | Reading which files are selected when you grab them |
-| Desktop folder | Copying new system screenshots to the clipboard |
+| Desktop folder | Copying new system screenshots to the clipboard, and the file browser |
+| Downloads folder | The file browser |
 
 Global shortcuts use Carbon hot keys and drag detection uses mouse event monitors, so neither needs a permission.
 
@@ -197,12 +269,15 @@ There's no Xcode project and no dependencies: `build.sh` calls `swiftc` on `Sour
 | `Pie.swift` | Slices, the saved slice list, and running a slice |
 | `FileClip.swift` | Grabbing the Finder selection and pasting files |
 | `Screenshots.swift` | Capture shortcuts and the screenshot-folder watcher |
+| `ClipboardHistory.swift`, `ClipboardPanel.swift` | The clipboard history: watcher, saved entries and the window |
+| `Snippets.swift`, `SnippetPanel.swift` | Snippets: the saved list, placeholders, keyword expansion and the search window |
+| `FilesPanel.swift` | The file browser: folder scan, the window and its previews |
 | `HotKeys.swift` | Rebindable global shortcuts, with key-release events for hold-to-pick |
 | `SettingsView.swift` | The Settings window |
 | `ShakeDetector.swift`, `Shelf*.swift`, `ItemViews.swift` | The shelf |
 
 Event monitors and timers only run while they're needed (while the pie is open, or while the mouse button is held
-down), so Toolbelt sits at 0% CPU the rest of the time.
+down), so Toolbelt sits at 0% CPU the rest of the time. The one exception is the clipboard history's change-count check.
 
 `scripts/snapshots.sh` retakes the screenshots in `docs/`, and `scripts/make_icon.swift` draws the app icon.
 

@@ -6,8 +6,17 @@ cd "${0:A:h}"
 mkdir -p build
 # Newer SDKs implement @State as a macro, so point swiftc at SwiftUI's macro plugin.
 plugins="$(xcode-select -p)/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins"
-swiftc -O -swift-version 5 -target arm64-apple-macosx26.0 -sdk "$(xcrun --show-sdk-path)" \
-  -plugin-path "$plugins" -j 1 -num-threads 1 \
+sdk="$(xcrun --show-sdk-path)"
+flags=(-plugin-path "$plugins")
+if [[ ! -d "$plugins" ]]; then
+  # The Command Line Tools alone don't ship that plugin, so build against their newest macOS 26 SDK,
+  # where @State is still a property wrapper.
+  flags=()
+  sdk=$(print -l "$(xcode-select -p)"/SDKs/MacOSX26*.sdk(Nn) | tail -1)
+  [[ -n "$sdk" ]] || { echo "Needs Xcode, or Command Line Tools with a macOS 26 SDK"; exit 1; }
+fi
+swiftc -O -swift-version 5 -target arm64-apple-macosx26.0 -sdk "$sdk" \
+  $flags -j 1 -num-threads 1 \
   Sources/Toolbelt/*.swift -o build/Toolbelt
 
 if [[ ! -f Resources/AppIcon.icns ]]; then

@@ -27,7 +27,7 @@ struct PieSlice: Codable, Identifiable, Hashable {
 }
 
 enum BuiltinAction: String, CaseIterable {
-    case grabFiles, pasteFiles, screenshotToClipboard, screenshotToShelf, windowToClipboard, latestScreenshot, newShelf, clipboardShelf
+    case grabFiles, pasteFiles, screenshotToClipboard, screenshotToShelf, windowToClipboard, latestScreenshot, newShelf, clipboardShelf, clipboardHistory, searchSnippets, browseFiles
 
     var title: String {
         switch self {
@@ -39,6 +39,9 @@ enum BuiltinAction: String, CaseIterable {
         case .latestScreenshot: return "Latest Screenshot"
         case .newShelf: return "New Shelf"
         case .clipboardShelf: return "Clipboard to Shelf"
+        case .clipboardHistory: return "Clipboard History"
+        case .searchSnippets: return "Search Snippets"
+        case .browseFiles: return "Browse Files"
         }
     }
 
@@ -52,6 +55,9 @@ enum BuiltinAction: String, CaseIterable {
         case .latestScreenshot: return "Copy your newest screenshot and put it on a shelf"
         case .newShelf: return "Open an empty shelf"
         case .clipboardShelf: return "Open a shelf holding the clipboard"
+        case .clipboardHistory: return "Search what you copied and paste it again"
+        case .searchSnippets: return "Find a saved snippet and paste it"
+        case .browseFiles: return "Recent downloads and saved files, by type, with previews"
         }
     }
 
@@ -65,6 +71,9 @@ enum BuiltinAction: String, CaseIterable {
         case .latestScreenshot: return "clock.arrow.circlepath"
         case .newShelf: return "tray.and.arrow.down"
         case .clipboardShelf: return "doc.on.clipboard"
+        case .clipboardHistory: return "clipboard"
+        case .searchSnippets: return "text.quote"
+        case .browseFiles: return "folder"
         }
     }
 }
@@ -187,6 +196,9 @@ enum SliceRunner {
         case .latestScreenshot: Screenshots.latestToClipboardAndShelf()
         case .newShelf: app.newShelf()
         case .clipboardShelf: app.newShelfFromClipboard()
+        case .clipboardHistory: app.clipboard.open()
+        case .searchSnippets: app.snippets.open()
+        case .browseFiles: app.files.open()
         }
     }
 

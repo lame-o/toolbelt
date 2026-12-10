@@ -38,6 +38,16 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.addItem(ClosureMenuItem(titled("New Shelf", .newShelf), symbol: "tray.and.arrow.down") { app.newShelf() })
         menu.addItem(ClosureMenuItem(titled("New Shelf from Clipboard", .clipboardShelf), symbol: "doc.on.clipboard") { app.newShelfFromClipboard() })
         menu.addItem(ClosureMenuItem(titled("Grab Files from Finder", .grabFiles), symbol: "hand.raised") { FileClip.grab() })
+        menu.addItem(ClosureMenuItem(titled("Clipboard History", .clipboardHistory), symbol: "clipboard") {
+            // Let the menu finish closing so the app in front is the one a paste goes to.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { app.clipboard.open() }
+        })
+        menu.addItem(ClosureMenuItem(titled("Search Snippets", .snippets), symbol: "text.quote") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { app.snippets.open() }
+        })
+        menu.addItem(ClosureMenuItem(titled("Browse Files", .files), symbol: "folder") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { app.files.open() }
+        })
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem(titled("Screenshot to Clipboard", .screenshotToClipboard), symbol: "camera.viewfinder") {
             // Let the menu finish closing before the crosshair appears.

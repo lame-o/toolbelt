@@ -8,11 +8,14 @@
 	<key>CFBundleExecutable</key><string>Toolbelt</string>
 	<key>CFBundleIconFile</key><string>AppIcon</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>1.0</string>
-	<key>CFBundleVersion</key><string>1</string>
+	<key>CFBundleShortVersionString</key><string>1.1</string>
+	<key>CFBundleVersion</key><string>2</string>
 	<key>LSMinimumSystemVersion</key><string>26.0</string>
 	<key>LSUIElement</key><true/>
 	<key>NSAppleEventsUsageDescription</key><string>Toolbelt asks Finder which files are selected when you grab them.</string>
+	<key>NSDownloadsFolderUsageDescription</key><string>Toolbelt lists your downloads in its file browser.</string>
+	<key>NSDesktopFolderUsageDescription</key><string>Toolbelt copies new screenshots to the clipboard and lists Desktop files in its file browser.</string>
+	<key>NSDocumentsFolderUsageDescription</key><string>Toolbelt lists the files in folders you add to its file browser.</string>
 	<key>NSPrincipalClass</key><string>NSApplication</string>
 	<key>NSHumanReadableCopyright</key><string>Shelf, pie launcher and screenshot helpers. Shelf based on Ledge by James Borland (MIT).</string>
 </dict>

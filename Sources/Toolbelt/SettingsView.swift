@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 // (sidebar, pie preview, buttons); everything you read sits on plain grouped surfaces.
 
 enum SettingsTab: String, Hashable, CaseIterable, Identifiable {
-    case pie, shelf, screenshots, general
+    case pie, shelf, screenshots, clipboard, snippets, files, general
 
     var id: String { rawValue }
 
@@ -17,6 +17,9 @@ enum SettingsTab: String, Hashable, CaseIterable, Identifiable {
         case .pie: return "Pie Launcher"
         case .shelf: return "Shelf"
         case .screenshots: return "Screenshots"
+        case .clipboard: return "Clipboard History"
+        case .snippets: return "Snippets"
+        case .files: return "Files"
         case .general: return "General"
         }
     }
@@ -26,6 +29,9 @@ enum SettingsTab: String, Hashable, CaseIterable, Identifiable {
         case .pie: return "circle.grid.cross.fill"
         case .shelf: return "tray.full.fill"
         case .screenshots: return "camera.viewfinder"
+        case .clipboard: return "clipboard.fill"
+        case .snippets: return "text.quote"
+        case .files: return "folder.fill"
         case .general: return "gearshape.fill"
         }
     }
@@ -35,6 +41,9 @@ enum SettingsTab: String, Hashable, CaseIterable, Identifiable {
         case .pie: return .indigo
         case .shelf: return .blue
         case .screenshots: return .pink
+        case .clipboard: return .orange
+        case .snippets: return .green
+        case .files: return .teal
         case .general: return .gray
         }
     }
@@ -44,6 +53,9 @@ enum SettingsTab: String, Hashable, CaseIterable, Identifiable {
         case .pie: return "Hold the shortcut, flick toward an app or action, and let go."
         case .shelf: return "Park files while you move between apps, then drop or paste them where they need to go."
         case .screenshots: return "Get screenshots straight onto the clipboard, ready to paste into any chat."
+        case .clipboard: return "Everything you copy, kept so you can search it and paste it again."
+        case .snippets: return "Text you use again and again. Type a keyword anywhere and it turns into the snippet."
+        case .files: return "Your downloads and saved files, sorted by type with a preview. Nothing is moved."
         case .general: return "Startup, permissions and the app itself."
         }
     }
@@ -52,6 +64,8 @@ enum SettingsTab: String, Hashable, CaseIterable, Identifiable {
 @MainActor
 final class SettingsRouter: ObservableObject {
     @Published var tab: SettingsTab = .pie
+    /// Set to open the snippet editor (from the snippet search's New and Edit).
+    @Published var editingSnippet: Snippet?
 }
 
 struct SettingsView: View {
@@ -75,6 +89,9 @@ struct SettingsView: View {
                 case .pie: PieSettings()
                 case .shelf: ShelfSettings()
                 case .screenshots: ScreenshotSettings()
+                case .clipboard: ClipboardSettings()
+                case .snippets: SnippetSettings(router: router)
+                case .files: FileSettings()
                 case .general: GeneralSettings()
                 }
             }
@@ -642,6 +659,305 @@ private struct ScreenshotSettings: View {
         }
         .onChange(of: copyNew) { ScreenshotWatcher.shared.refresh() }
         .onChange(of: shelfNew) { ScreenshotWatcher.shared.refresh() }
+    }
+}
+
+// MARK: Clipboard history
+
+private struct ClipboardSettings: View {
+    @AppStorage("clipboardHistoryEnabled") private var enabled = true
+    @AppStorage("clipboardRetentionDays") private var retentionDays = 30
+    @ObservedObject private var store = ClipStore.shared
+    @State private var confirmingClear = false
+
+    var body: some View {
+        Pane(tab: .clipboard) {
+            Section {
+                Toggle(isOn: $enabled) {
+                    Text("Keep clipboard history")
+                    Text("Text, links, colors, images and files you copy.")
+                }
+                ShortcutRow(shortcut: .clipboardHistory)
+            } footer: {
+                Footnote("In the history, Return pastes into the app in front, ⌘Return only copies, ⇧Return pastes without formatting, ⌘⇧P pins and ⌃X deletes. Tab switches between types.")
+            }
+
+            Section {
+                Picker("Keep entries for", selection: $retentionDays) {
+                    Text("1 day").tag(1)
+                    Text("7 days").tag(7)
+                    Text("30 days").tag(30)
+                    Text("90 days").tag(90)
+                    Text("1 year").tag(365)
+                    Text("Until cleared").tag(0)
+                }
+                LabeledContent("Saved now") {
+                    HStack(spacing: 8) {
+                        Text(store.entries.count == 1 ? "1 entry" : "\(store.entries.count) entries")
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                        Button("Clear…") { confirmingClear = true }
+                            .buttonStyle(.glass)
+                            .disabled(store.entries.isEmpty)
+                    }
+                }
+            } header: {
+                SectionTitle("History")
+            } footer: {
+                Footnote("Kept on this Mac only, up to \(ClipStore.maxEntries.formatted()) entries. A shorter period takes effect the next time you copy something. Pinned entries stay until you delete them. Anything a password manager marks as private is never saved.")
+            }
+        }
+        .onChange(of: enabled) { ClipboardWatcher.shared.refresh() }
+        .confirmationDialog("Clear clipboard history?", isPresented: $confirmingClear) {
+            Button("Clear Everything", role: .destructive) { ClipStore.shared.clear(keepPinned: false) }
+            Button("Clear but Keep Pinned") { ClipStore.shared.clear(keepPinned: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Saved text, images and file references are deleted from Toolbelt. Your files aren't touched.")
+        }
+    }
+}
+
+// MARK: Snippets
+
+private struct SnippetSettings: View {
+    @ObservedObject var router: SettingsRouter
+    @ObservedObject private var store = SnippetStore.shared
+    @AppStorage("snippetExpansionEnabled") private var expansion = true
+    @State private var accessibility = AXIsProcessTrusted()
+
+    var body: some View {
+        Pane(tab: .snippets) {
+            Section {
+                ShortcutRow(shortcut: .snippets)
+                Toggle(isOn: $expansion) {
+                    Text("Expand keywords as you type")
+                    Text("Type a snippet's keyword in any app and it's replaced with the snippet.")
+                }
+                if expansion && !accessibility {
+                    LabeledContent {
+                        Button("Allow…") {
+                            let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+                            _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
+                        }
+                        .buttonStyle(.glass)
+                    } label: {
+                        Text("Needs Accessibility")
+                        Text("macOS only lets apps with this access see keywords typed in other apps.")
+                    }
+                }
+            }
+
+            Section {
+                if store.snippets.isEmpty {
+                    Text("No snippets yet").foregroundStyle(.secondary)
+                }
+                ForEach(store.snippets) { snippet in
+                    SnippetRow(snippet: snippet,
+                               edit: { router.editingSnippet = snippet },
+                               remove: { store.delete(snippet.id) })
+                }
+            } header: {
+                HStack {
+                    SectionTitle("Snippets")
+                    Spacer()
+                    Button { router.editingSnippet = Snippet(name: "", text: "") } label: {
+                        Label("New Snippet", systemImage: "plus")
+                    }
+                    .buttonStyle(.glass)
+                }
+            } footer: {
+                Footnote("Placeholders: " + SnippetText.placeholders.map { "\($0.0) is \($0.1)" }.joined(separator: ", ") + ".")
+            }
+        }
+        .onChange(of: expansion) { SnippetExpander.shared.refresh() }
+        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in accessibility = AXIsProcessTrusted() }
+        .sheet(item: $router.editingSnippet) { snippet in
+            SnippetEditor(original: snippet) { edited in
+                store.upsert(edited)
+                router.editingSnippet = nil
+            } cancel: { router.editingSnippet = nil }
+        }
+    }
+}
+
+private struct SnippetRow: View {
+    let snippet: Snippet
+    let edit: () -> Void
+    let remove: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            IconTile(symbol: "text.quote", tint: .green, size: 26)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(snippet.name)
+                Text(snippet.text.replacingOccurrences(of: "\n", with: " "))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            HStack(spacing: 2) {
+                RowButton(symbol: "pencil", help: "Edit", action: edit)
+                RowButton(symbol: "minus.circle", help: "Delete", action: remove)
+            }
+            .opacity(hovering ? 1 : 0)
+            if !snippet.keyword.isEmpty {
+                Text(snippet.keyword)
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .padding(.horizontal, 6)
+                    .frame(height: 20)
+                    .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.primary.opacity(0.08)))
+            }
+        }
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+        .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hovering = h } }
+        .onTapGesture(count: 2, perform: edit)
+        .contextMenu {
+            Button("Edit…", action: edit)
+            Button("Delete", role: .destructive, action: remove)
+        }
+    }
+}
+
+private struct SnippetEditor: View {
+    let original: Snippet
+    let save: (Snippet) -> Void
+    let cancel: () -> Void
+    @State private var name = ""
+    @State private var text = ""
+    @State private var keyword = ""
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                IconTile(symbol: "text.quote", tint: .green, size: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(isNew ? "New Snippet" : "Edit Snippet").font(.headline)
+                    Text("Pasted from the snippet search, or when you type its keyword.").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding([.horizontal, .top], 20)
+            .padding(.bottom, 4)
+
+            Form {
+                TextField("Name", text: $name, prompt: Text("Email signature"))
+                    .multilineTextAlignment(.leading)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Snippet")
+                    // A plain editor: left-aligned, keeps spaces and line breaks exactly as typed.
+                    TextEditor(text: $text)
+                        .font(.system(size: 13))
+                        .scrollContentBackground(.hidden)
+                        .padding(6)
+                        .frame(height: 130)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(nsColor: .textBackgroundColor).opacity(0.6)))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+                }
+                Section {
+                    TextField("Keyword", text: $keyword, prompt: Text("Optional, like ;sig"))
+                        .font(.system(.body, design: .monospaced))
+                        .multilineTextAlignment(.leading)
+                        .autocorrectionDisabled()
+                } footer: {
+                    if let other = SnippetStore.shared.conflict(for: trimmedKeyword, excluding: original.id) {
+                        Text("Overlaps with “\(other.name)” (\(other.keyword)). One keyword can't start with another.").font(.caption).foregroundStyle(.red)
+                    } else {
+                        Footnote("Start it with a symbol, so it never fires in the middle of a normal word.")
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .scrollDisabled(true)
+
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel, action: cancel).keyboardShortcut(.cancelAction)
+                Button(isNew ? "Add" : "Save") {
+                    var snippet = original
+                    snippet.text = text
+                    snippet.keyword = trimmedKeyword
+                    let trimmed = name.trimmingCharacters(in: .whitespaces)
+                    snippet.name = trimmed.isEmpty ? String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(30)) : trimmed
+                    save(snippet)
+                }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.glassProminent)
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                          || SnippetStore.shared.conflict(for: trimmedKeyword, excluding: original.id) != nil)
+            }
+            .padding([.horizontal, .bottom], 20)
+        }
+        .frame(width: 460)
+        .fixedSize(horizontal: false, vertical: true)
+        .onAppear {
+            name = original.name
+            text = original.text
+            keyword = original.keyword
+        }
+    }
+
+    private var isNew: Bool { !SnippetStore.shared.snippets.contains { $0.id == original.id } }
+    /// A keyword is one run of characters, so spaces are dropped.
+    private var trimmedKeyword: String { keyword.filter { !$0.isWhitespace } }
+}
+
+// MARK: Files
+
+private struct FileSettings: View {
+    @State private var folders = Settings.fileFolders
+
+    var body: some View {
+        Pane(tab: .files) {
+            Section {
+                ShortcutRow(shortcut: .files)
+            } footer: {
+                Footnote("In the browser, Space opens the preview up (and lets an HTML slide deck run, with ← and → to move through it), Return pastes the file into the app in front, ⌘Return copies it, ⌘⇧C copies its path, ⌘O opens it and ⌘R shows it in Finder. Tab switches between types.")
+            }
+
+            Section {
+                ForEach(folders, id: \.path) { folder in
+                    HStack(spacing: 10) {
+                        Image(nsImage: NSWorkspace.shared.icon(forFile: folder.path)).resizable().frame(width: 24, height: 24)
+                        Text((folder.path as NSString).abbreviatingWithTildeInPath)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer()
+                        RowButton(symbol: "minus.circle", help: "Stop listing this folder") {
+                            folders.removeAll { $0.path == folder.path }
+                        }
+                    }
+                }
+                if folders.isEmpty {
+                    Text("No folders").foregroundStyle(.secondary)
+                }
+            } header: {
+                HStack {
+                    SectionTitle("Folders")
+                    Spacer()
+                    Button { addFolder() } label: { Label("Add Folder…", systemImage: "plus") }
+                        .buttonStyle(.glass)
+                }
+            } footer: {
+                Footnote("The browser lists what's directly inside these folders, newest first. It only reads them: files stay where they are, so their paths never change. macOS asks once before Toolbelt can read each folder.")
+            }
+        }
+        .onChange(of: folders) { Settings.fileFolders = folders }
+    }
+
+    private func addFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Add"
+        guard panel.runModal() == .OK else { return }
+        for url in panel.urls where !folders.contains(where: { $0.path == url.path }) {
+            folders.append(url)
+        }
     }
 }
 
