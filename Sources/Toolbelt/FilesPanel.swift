@@ -131,6 +131,8 @@ final class FilesPanelController: NSObject, NSWindowDelegate {
         panel.hasShadow = true
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
+        // No fade: switching between pop-ups swaps them in one step, with nothing on screen in between.
+        panel.animationBehavior = .none
         panel.delegate = self
 
         let view = FilesView(model: model,
@@ -149,8 +151,7 @@ final class FilesPanelController: NSObject, NSWindowDelegate {
     }
 
     func open() {
-        AppDelegate.shared.clipboard.close()
-        AppDelegate.shared.snippets.close()
+        AppDelegate.shared.closePopups(except: self)
         model.query = ""
         model.kind = nil
         model.expanded = false

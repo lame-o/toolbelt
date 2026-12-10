@@ -132,6 +132,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ShelfStore.shared.prune(keeping: openShelfIDs)
     }
 
+    /// Only one pop-up (pie, clipboard history, snippets, files) is up at a time: opening one closes the rest
+    /// first, in the same step, so two never share the screen however fast the shortcuts are pressed.
+    func closePopups(except keep: AnyObject) {
+        if keep !== pie, pie.isVisible { pie.close() }
+        if keep !== clipboard { clipboard.close() }
+        if keep !== snippets { snippets.close() }
+        if keep !== files { files.close() }
+    }
+
     /// Registers every shortcut from Settings, or just one after it's changed. False if macOS refused one.
     @discardableResult
     func registerShortcuts(only: Settings.Shortcut? = nil) -> Bool {

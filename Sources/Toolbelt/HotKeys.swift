@@ -127,9 +127,25 @@ final class HotKeyCenter {
         }
     }
 
+    /// When each shortcut that is still held down last fired.
+    private var heldSince: [UInt32: Date] = [:]
+
     fileprivate func fire(_ id: UInt32, pressed: Bool) {
         guard let entry = entries[id] else { return }
-        if pressed { entry.onPress() } else { entry.onRelease?() }
+        guard pressed else {
+            heldSince[id] = nil
+            entry.onRelease?()
+            return
+        }
+        // A held key repeats. Only the first press counts until the key comes back up, so holding a shortcut
+        // can't flip a window open and shut. The time limit is there in case a release never arrives.
+        let now = Date()
+        if let last = heldSince[id], now.timeIntervalSince(last) < 2.5 {
+            heldSince[id] = now
+            return
+        }
+        heldSince[id] = now
+        entry.onPress()
     }
 
     private func installIfNeeded() {

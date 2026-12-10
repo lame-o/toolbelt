@@ -40,6 +40,7 @@ final class PieController {
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
+        panel.animationBehavior = .none
         let host = NSHostingView(rootView: PieView(model: model, onPick: { [weak self] index in self?.fire(index) }))
         host.sizingOptions = []
         panel.contentView = host
@@ -80,6 +81,7 @@ final class PieController {
     private func open(at point: NSPoint? = nil) {
         let slices = PieStore.shared.slices
         guard !slices.isEmpty else { AppDelegate.shared.showSettings(tab: .pie); return }
+        AppDelegate.shared.closePopups(except: self)
         model.slices = slices
         model.highlighted = nil
         sticky = false

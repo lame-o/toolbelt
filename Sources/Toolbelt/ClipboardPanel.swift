@@ -86,6 +86,8 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         panel.hasShadow = true
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
+        // No fade: switching between pop-ups swaps them in one step, with nothing on screen in between.
+        panel.animationBehavior = .none
         panel.delegate = self
 
         let view = ClipboardView(model: model, store: ClipStore.shared,
@@ -108,8 +110,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
             AppDelegate.shared.showSettings(tab: .clipboard)
             return
         }
-        AppDelegate.shared.snippets.close()
-        AppDelegate.shared.files.close()
+        AppDelegate.shared.closePopups(except: self)
         model.query = ""
         model.filter = .all
         model.selectedID = ClipStore.shared.ordered.first?.id

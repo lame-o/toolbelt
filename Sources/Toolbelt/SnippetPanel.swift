@@ -53,6 +53,8 @@ final class SnippetPanelController: NSObject, NSWindowDelegate {
         panel.hasShadow = true
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
+        // No fade: switching between pop-ups swaps them in one step, with nothing on screen in between.
+        panel.animationBehavior = .none
         panel.delegate = self
 
         let view = SnippetSearchView(model: model, store: SnippetStore.shared,
@@ -72,8 +74,7 @@ final class SnippetPanelController: NSObject, NSWindowDelegate {
     }
 
     func open() {
-        AppDelegate.shared.clipboard.close()
-        AppDelegate.shared.files.close()
+        AppDelegate.shared.closePopups(except: self)
         model.query = ""
         model.selectedID = SnippetStore.shared.snippets.first?.id
         model.targetApp = NSWorkspace.shared.frontmostApplication?.localizedName
