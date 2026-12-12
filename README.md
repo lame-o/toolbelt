@@ -30,6 +30,7 @@ apps and a drop shelf for files. It's now one native app of about 2 MB that uses
 no account and sends nothing anywhere.
 
 - **Pie launcher.** Hold a shortcut, flick toward an app and let go.
+- **Search.** One box for apps, files, System Settings, Toolbelt actions, snippets and sums, like Spotlight.
 - **File shelf.** Shake a file while you drag it and a shelf opens under the pointer.
 - **Grab and paste files.** Take files from Finder with one shortcut, then attach them in Slack, Claude or Mail with another.
 - **Screenshots to the clipboard.** Take a screenshot and paste it straight into a chat.
@@ -42,6 +43,7 @@ no account and sends nothing anywhere.
 | Shortcut | Action |
 | --- | --- |
 | <kbd>⌥</kbd> <kbd>`</kbd> | Open the pie (hold and flick, or tap and pick) |
+| <kbd>⌥</kbd> <kbd>Space</kbd> | Search apps, files, settings and more |
 | <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>S</kbd> | Screenshot an area to the clipboard |
 | <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>A</kbd> | Screenshot an area to the clipboard and a shelf |
 | <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>C</kbd> | Grab the files selected in Finder |
@@ -75,6 +77,23 @@ Up to ten slices. Add, reorder and edit them in Settings, where a live preview s
 <p align="center">
   <img src="docs/settings-pie.png" width="720" alt="Pie Launcher settings with a live preview of the pie and the list of slices">
 </p>
+
+## Search
+
+Press <kbd>⌥</kbd> <kbd>Space</kbd> and start typing. One box finds:
+
+| Source | What you get |
+| --- | --- |
+| Apps | Everything in your Applications folders, matched the way you'd type it: `chr` for Chrome, `vsc` for Visual Studio Code |
+| Files | Files and folders in your home folder and iCloud Drive, by name or by the words inside them, from the Spotlight index macOS already keeps |
+| System Settings | Panes like Wi-Fi, Displays or Privacy & Security, also by what's in them (`dark mode`, `vpn`) |
+| Toolbelt | Its own actions, such as Screenshot to Clipboard or Clipboard History |
+| Snippets | Paste one by name |
+| Sums | `18% * 240` shows 43.2, and Return copies it |
+
+Return opens the top result, <kbd>⌘</kbd> <kbd>↩</kbd> shows a file in Finder and <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>C</kbd> copies its path.
+The search learns what you pick, so what you usually open for `ch` comes first next time. To use <kbd>⌘</kbd> <kbd>Space</kbd>,
+turn off Spotlight's shortcut in System Settings › Keyboard › Keyboard Shortcuts › Spotlight, then set it in Toolbelt's Settings.
 
 ## File shelf
 

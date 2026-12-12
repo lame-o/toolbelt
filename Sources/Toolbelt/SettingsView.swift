@@ -8,13 +8,14 @@ import UniformTypeIdentifiers
 // (sidebar, pie preview, buttons); everything you read sits on plain grouped surfaces.
 
 enum SettingsTab: String, Hashable, CaseIterable, Identifiable {
-    case pie, shelf, screenshots, clipboard, snippets, files, general
+    case pie, search, shelf, screenshots, clipboard, snippets, files, general
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .pie: return "Pie Launcher"
+        case .search: return "Search"
         case .shelf: return "Shelf"
         case .screenshots: return "Screenshots"
         case .clipboard: return "Clipboard History"
@@ -27,6 +28,7 @@ enum SettingsTab: String, Hashable, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .pie: return "circle.grid.cross.fill"
+        case .search: return "magnifyingglass"
         case .shelf: return "tray.full.fill"
         case .screenshots: return "camera.viewfinder"
         case .clipboard: return "clipboard.fill"
@@ -39,6 +41,7 @@ enum SettingsTab: String, Hashable, CaseIterable, Identifiable {
     var tint: Color {
         switch self {
         case .pie: return .indigo
+        case .search: return .purple
         case .shelf: return .blue
         case .screenshots: return .pink
         case .clipboard: return .orange
@@ -51,6 +54,7 @@ enum SettingsTab: String, Hashable, CaseIterable, Identifiable {
     var blurb: String {
         switch self {
         case .pie: return "Hold the shortcut, flick toward an app or action, and let go."
+        case .search: return "One box for apps, files, System Settings, Toolbelt actions, snippets and sums, like Spotlight."
         case .shelf: return "Park files while you move between apps, then drop or paste them where they need to go."
         case .screenshots: return "Get screenshots straight onto the clipboard, ready to paste into any chat."
         case .clipboard: return "Everything you copy, kept so you can search it and paste it again."
@@ -87,6 +91,7 @@ struct SettingsView: View {
             Group {
                 switch router.tab {
                 case .pie: PieSettings()
+                case .search: SearchSettings()
                 case .shelf: ShelfSettings()
                 case .screenshots: ScreenshotSettings()
                 case .clipboard: ClipboardSettings()
@@ -961,6 +966,33 @@ private struct FileSettings: View {
     }
 }
 
+// MARK: Search
+
+private struct SearchSettings: View {
+    @AppStorage("searchFiles") private var searchFiles = true
+    @AppStorage("searchFileContents") private var searchFileContents = true
+
+    var body: some View {
+        Pane(tab: .search) {
+            Section {
+                ShortcutRow(shortcut: .search)
+            } footer: {
+                Footnote("Type to find something, then press Return to open it. ⌘Return shows a file in Finder and ⌘⇧C copies its path. Type a sum like 18% * 240 and Return copies the answer. To use ⌘Space instead, first turn off Spotlight's shortcut in System Settings › Keyboard › Keyboard Shortcuts › Spotlight.")
+            }
+
+            Section {
+                Toggle("Search files", isOn: $searchFiles)
+                Toggle("Search the text inside files", isOn: $searchFileContents)
+                    .disabled(!searchFiles)
+            } header: {
+                SectionTitle("Files")
+            } footer: {
+                Footnote("Files come from the Spotlight index macOS already keeps, so nothing extra is stored. Everything in your home folder and iCloud Drive is searched, except Library, hidden folders and folders like node_modules.")
+            }
+        }
+    }
+}
+
 // MARK: General
 
 private struct GeneralSettings: View {
@@ -1055,14 +1087,15 @@ struct ShortcutRow: View {
     @State private var combo: KeyCombo?
     @State private var recording = false
     @State private var monitor: Any?
-    @State private var failed = false
+    /// Why the last shortcut typed wasn't taken.
+    @State private var failure: String?
     @State private var hovering = false
 
     var body: some View {
         LabeledContent(shortcut.title) {
             HStack(spacing: 6) {
-                if failed {
-                    Text("In use by another app").font(.caption).foregroundStyle(.red)
+                if let failure {
+                    Text(failure).font(.caption).foregroundStyle(.red).lineLimit(1)
                 }
                 Button { set(nil) } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.borderless)
@@ -1102,7 +1135,7 @@ struct ShortcutRow: View {
     }
 
     private func start() {
-        failed = false
+        failure = nil
         recording = true
         HotKeyCenter.shared.suspendAll(true)
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
@@ -1126,6 +1159,11 @@ struct ShortcutRow: View {
     }
 
     private func set(_ new: KeyCombo?) {
+        // Two Toolbelt shortcuts on the same keys would both fire.
+        if let new, let other = Settings.Shortcut.allCases.first(where: { $0 != shortcut && Settings.combo($0) == new }) {
+            failure = "Already used for \"\(other.title)\""
+            return
+        }
         let old = Settings.combo(shortcut)
         Settings.setCombo(new, for: shortcut)
         if AppDelegate.shared.registerShortcuts(only: shortcut) {
@@ -1134,7 +1172,7 @@ struct ShortcutRow: View {
             // macOS refused it (another app owns it); put the old one back.
             Settings.setCombo(old, for: shortcut)
             AppDelegate.shared.registerShortcuts(only: shortcut)
-            failed = true
+            failure = "In use by another app"
         }
     }
 }

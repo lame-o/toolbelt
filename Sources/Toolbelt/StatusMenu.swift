@@ -35,6 +35,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             guard let combo = Settings.combo(shortcut) else { return title }
             return "\(title)   \(combo.display)"
         }
+        menu.addItem(ClosureMenuItem(titled("Search", .search), symbol: "magnifyingglass") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { app.search.open() }
+        })
+        menu.addItem(.separator())
         menu.addItem(ClosureMenuItem(titled("New Shelf", .newShelf), symbol: "tray.and.arrow.down") { app.newShelf() })
         menu.addItem(ClosureMenuItem(titled("New Shelf from Clipboard", .clipboardShelf), symbol: "doc.on.clipboard") { app.newShelfFromClipboard() })
         menu.addItem(ClosureMenuItem(titled("Grab Files from Finder", .grabFiles), symbol: "hand.raised") { FileClip.grab() })

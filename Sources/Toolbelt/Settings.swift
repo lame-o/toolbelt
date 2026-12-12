@@ -6,11 +6,12 @@ enum Settings {
 
     /// Every rebindable shortcut, with its default.
     enum Shortcut: String, CaseIterable {
-        case pie, grabFiles, pasteFiles, newShelf, clipboardShelf, screenshotToClipboard, screenshotToShelf, clipboardHistory, snippets, files
+        case pie, search, grabFiles, pasteFiles, newShelf, clipboardShelf, screenshotToClipboard, screenshotToShelf, clipboardHistory, snippets, files
 
         var title: String {
             switch self {
             case .pie: return "Open the pie"
+            case .search: return "Open search"
             case .grabFiles: return "Grab files selected in Finder"
             case .pasteFiles: return "Paste grabbed files"
             case .newShelf: return "New shelf"
@@ -26,6 +27,7 @@ enum Settings {
         var defaultCombo: KeyCombo? {
             switch self {
             case .pie: return KeyCombo(keyCode: kVK_ANSI_Grave, modifiers: optionKey)
+            case .search: return KeyCombo(keyCode: kVK_Space, modifiers: optionKey)
             case .grabFiles: return KeyCombo(keyCode: kVK_ANSI_C, modifiers: optionKey | shiftKey)
             case .pasteFiles: return KeyCombo(keyCode: kVK_ANSI_V, modifiers: optionKey | shiftKey)
             case .newShelf: return KeyCombo(keyCode: kVK_ANSI_D, modifiers: optionKey | shiftKey)
@@ -53,6 +55,8 @@ enum Settings {
             "clipboardHistoryEnabled": true,
             "clipboardRetentionDays": 30,
             "snippetExpansionEnabled": true,
+            "searchFiles": true,
+            "searchFileContents": true,
         ])
     }
 
@@ -83,6 +87,8 @@ enum Settings {
     }
 
     static var snippetExpansionEnabled: Bool { defaults.bool(forKey: "snippetExpansionEnabled") }
+    static var searchFiles: Bool { defaults.bool(forKey: "searchFiles") }
+    static var searchFileContents: Bool { defaults.bool(forKey: "searchFileContents") }
     /// How long unpinned clipboard entries are kept; 0 keeps them until the entry cap.
     static var clipboardRetentionDays: Int { max(0, defaults.integer(forKey: "clipboardRetentionDays")) }
 

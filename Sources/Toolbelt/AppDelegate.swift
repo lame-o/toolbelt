@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let clipboard = ClipboardPanelController()
     let snippets = SnippetPanelController()
     let files = FilesPanelController()
+    let search = SearchPanelController()
     /// The shelf grabbed files and screenshots collect on while it stays open.
     private var pocketShelfID: UUID?
 
@@ -132,13 +133,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ShelfStore.shared.prune(keeping: openShelfIDs)
     }
 
-    /// Only one pop-up (pie, clipboard history, snippets, files) is up at a time: opening one closes the rest
+    /// Only one pop-up (pie, search, clipboard history, snippets, files) is up at a time: opening one closes the rest
     /// first, in the same step, so two never share the screen however fast the shortcuts are pressed.
     func closePopups(except keep: AnyObject) {
         if keep !== pie, pie.isVisible { pie.close() }
         if keep !== clipboard { clipboard.close() }
         if keep !== snippets { snippets.close() }
         if keep !== files { files.close() }
+        if keep !== search { search.close() }
     }
 
     /// Registers every shortcut from Settings, or just one after it's changed. False if macOS refused one.
@@ -156,6 +158,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .pie:
                 registered = HotKeyCenter.shared.register(name, combo, onPress: { [weak self] in self?.pie.hotKeyPressed() },
                                                           onRelease: { [weak self] in self?.pie.hotKeyReleased() })
+            case .search:
+                registered = HotKeyCenter.shared.register(name, combo, onPress: { [weak self] in self?.search.toggle() })
             case .grabFiles:
                 registered = HotKeyCenter.shared.register(name, combo, onPress: { FileClip.grab() })
             case .pasteFiles:
@@ -249,7 +253,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// render those views straight to a PNG. `--clipboard-history` opens the clipboard history, and
     /// `--clipboard-snapshot out.png` renders it; `--snippets` and `--snippets-snapshot` do the same for the
     /// snippet search, `--files` and `--files-snapshot` do it for the file browser (`--files-select name` picks a file and
-    /// `--files-expand` opens its preview up), and `--snippet-expand text` prints a snippet with its placeholders filled in.
+    /// `--files-expand` opens its preview up), `--search text` opens the search with that typed (`--search-snapshot out.png` renders it), and `--snippet-expand text` prints a snippet with its placeholders filled in.
     private func handleTestArguments() {
         let args = CommandLine.arguments
         func value(_ flag: String) -> String? {
@@ -280,6 +284,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Self.snapshot(after: 2.5, files.contentView, to: URL(fileURLWithPath: out)) { [files] in
                     FileHandle.standardError.write("files window open: \(files.isVisible)\n".data(using: .utf8)!)
                 }
+            }
+        }
+        if let text = value("--search") ?? (value("--search-snapshot") != nil ? "" : nil) {
+            search.open(query: text)
+            if let out = value("--search-snapshot") {
+                Self.snapshot(after: 2.5, search.contentView, to: URL(fileURLWithPath: out)) { [search] in FileHandle.standardError.write((search.debugState + "\n").data(using: .utf8)!) }
             }
         }
         if args.contains("--snippets") || value("--snippets-snapshot") != nil {
