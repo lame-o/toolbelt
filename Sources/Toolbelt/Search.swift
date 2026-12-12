@@ -625,6 +625,15 @@ final class SearchPanelController: NSObject, NSWindowDelegate {
         if panel.isVisible { close() } else { open() }
     }
 
+    /// For screenshots: presses ↓ (or ↑ for negative counts) that many times once the results have arrived,
+    /// a key repeat apart. "9,-9" goes down nine rows and back up.
+    func moveForTesting(_ counts: [Int]) {
+        let steps = counts.flatMap { Array(repeating: $0 > 0 ? 1 : -1, count: abs($0)) }
+        for (index, step) in steps.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2 + Double(index) * 0.035) { [model] in model.move(step) }
+        }
+    }
+
     func open(query: String = "") {
         AppDelegate.shared.closePopups(except: self)
         model.files = []
@@ -824,10 +833,9 @@ struct SearchView: View {
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 12)
                             .frame(height: SearchPanelController.headerHeight, alignment: .bottomLeading)
-                            .padding(.bottom, 0)
+                            .id("header|\(group.section.rawValue)")
                         ForEach(group.results, id: \.rowKey) { result in
                             SearchRow(result: result, selected: result.id == selected)
-                                .id(result.id)
                                 .contentShape(Rectangle())
                                 .onTapGesture { onRun(result.id) }
                         }
@@ -836,8 +844,17 @@ struct SearchView: View {
                 .padding(.horizontal, 8)
                 .padding(.bottom, 10)
             }
-            .onChange(of: model.selectedID) { _, id in
-                if let id { proxy.scrollTo(id) }
+            .onChange(of: model.selectedID) { old, id in
+                // Rows are known by section and id (see rowKey), so scroll by that, not the bare id. Going up onto
+                // the first row of a section brings its title along, so "Top Hit" shows again at the top.
+                guard id != nil, let selected = model.selected else { return }
+                let all = model.flat
+                let movingUp = (all.firstIndex { $0.id == id } ?? 0) < (all.firstIndex { $0.id == old } ?? 0)
+                if movingUp, let group = model.groups.first(where: { $0.section == selected.section }), group.results.first?.id == selected.id {
+                    proxy.scrollTo("header|\(group.section.rawValue)")
+                } else {
+                    proxy.scrollTo(selected.rowKey)
+                }
             }
         }
     }

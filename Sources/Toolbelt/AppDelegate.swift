@@ -253,7 +253,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// render those views straight to a PNG. `--clipboard-history` opens the clipboard history, and
     /// `--clipboard-snapshot out.png` renders it; `--snippets` and `--snippets-snapshot` do the same for the
     /// snippet search, `--files` and `--files-snapshot` do it for the file browser (`--files-select name` picks a file and
-    /// `--files-expand` opens its preview up), `--search text` opens the search with that typed (`--search-snapshot out.png` renders it), and `--snippet-expand text` prints a snippet with its placeholders filled in.
+    /// `--files-expand` opens its preview up), `--search text` opens the search with that typed (`--search-move 9,-9` presses ↓ nine times then ↑ nine, `--search-snapshot out.png` renders it), and `--snippet-expand text` prints a snippet with its placeholders filled in.
     private func handleTestArguments() {
         let args = CommandLine.arguments
         func value(_ flag: String) -> String? {
@@ -288,6 +288,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if let text = value("--search") ?? (value("--search-snapshot") != nil ? "" : nil) {
             search.open(query: text)
+            if let moves = value("--search-move") { search.moveForTesting(moves.split(separator: ",").compactMap { Int($0) }) }
             if let out = value("--search-snapshot") {
                 Self.snapshot(after: 2.5, search.contentView, to: URL(fileURLWithPath: out)) { [search] in FileHandle.standardError.write((search.debugState + "\n").data(using: .utf8)!) }
             }
