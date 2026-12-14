@@ -63,7 +63,7 @@ enum SettingsTab: String, Hashable, CaseIterable, Identifiable {
         case .clipboard: return "Everything you copy, kept so you can search it and paste it again."
         case .snippets: return "Text you use again and again. Type a keyword anywhere and it turns into the snippet."
         case .files: return "Your downloads and saved files, sorted by type with a preview. Nothing is moved."
-        case .ports: return "The dev servers running on this Mac: open one, jump to the terminal it runs in, or kill it."
+        case .ports: return "The dev servers and coding agent sessions running on this Mac: open one, jump to where it runs, or kill it."
         case .general: return "Startup, permissions and the app itself."
         }
     }
@@ -923,16 +923,18 @@ private struct PortSettings: View {
             Section {
                 ShortcutRow(shortcut: .ports)
             } footer: {
-                Footnote("In the list, Return opens the server in your browser, ⌘Return shows the terminal or app it runs in, ⌘⇧C copies its address, ⌘R shows its folder in Finder and ⌃X kills it. Tab switches between dev servers and every port.")
+                Footnote("In the list, Return opens the server in your browser, ⌘Return shows the terminal or app it runs in, ⌘⇧C copies its address, ⌘R shows its folder in Finder and ⌃X kills it. Tab switches between dev servers, every port and agent sessions.")
             }
 
             Section {
                 LabeledContent("Dev servers", value: "Ports below 49152 that aren't part of macOS")
                 LabeledContent("All ports", value: "Everything your programs are listening on")
+                LabeledContent("Agent sessions", value: "Claude Code, Codex and Antigravity")
             } header: {
                 SectionTitle("What's listed")
             } footer: {
                 Footnote("Killing asks the program to quit, then forces it if it hasn't after a moment. Showing the exact tab works in Terminal and iTerm, and macOS asks once before Toolbelt can control them; other apps are brought to the front. Programs run by other users or by macOS as an administrator aren't listed.")
+                Footnote("Agent sessions lists each Claude Code, Codex and Antigravity session in a terminal, with its name, folder, branch and the servers it started, plus the Codex and Antigravity desktop apps. Return goes to the session, ⌘⇧C copies the command that resumes a Claude Code session, and ⌃X kills a terminal session or quits a desktop app.")
             }
         }
     }

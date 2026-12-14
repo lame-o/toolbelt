@@ -27,7 +27,7 @@ struct PieSlice: Codable, Identifiable, Hashable {
 }
 
 enum BuiltinAction: String, CaseIterable {
-    case grabFiles, pasteFiles, screenshotToClipboard, screenshotToShelf, windowToClipboard, latestScreenshot, newShelf, clipboardShelf, clipboardHistory, searchSnippets, browseFiles, localPorts, search
+    case grabFiles, pasteFiles, screenshotToClipboard, screenshotToShelf, windowToClipboard, latestScreenshot, newShelf, clipboardShelf, clipboardHistory, searchSnippets, browseFiles, localPorts, agentSessions, search
 
     var title: String {
         switch self {
@@ -43,6 +43,7 @@ enum BuiltinAction: String, CaseIterable {
         case .searchSnippets: return "Search Snippets"
         case .browseFiles: return "Browse Files"
         case .localPorts: return "Local Ports"
+        case .agentSessions: return "Agent Sessions"
         case .search: return "Search"
         }
     }
@@ -61,6 +62,7 @@ enum BuiltinAction: String, CaseIterable {
         case .searchSnippets: return "Find a saved snippet and paste it"
         case .browseFiles: return "Recent downloads and saved files, by type, with previews"
         case .localPorts: return "See the dev servers running on this Mac, open them or kill them"
+        case .agentSessions: return "See the Claude Code, Codex and Antigravity sessions that are running, go to one or kill it"
         case .search: return "Find apps, files and settings, like Spotlight"
         }
     }
@@ -79,6 +81,7 @@ enum BuiltinAction: String, CaseIterable {
         case .searchSnippets: return "text.quote"
         case .browseFiles: return "folder"
         case .localPorts: return "network"
+        case .agentSessions: return "terminal"
         case .search: return "magnifyingglass"
         }
     }
@@ -206,6 +209,7 @@ enum SliceRunner {
         case .searchSnippets: app.snippets.open()
         case .browseFiles: app.files.open()
         case .localPorts: app.ports.open()
+        case .agentSessions: app.ports.open(mode: .agents)
         case .search: app.search.open()
         }
     }

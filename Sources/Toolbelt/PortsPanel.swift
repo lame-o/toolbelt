@@ -25,6 +25,7 @@ struct PortEntry: Identifiable, Equatable {
     var hostBundleID: String?
     /// The coding agent that started it, if one did.
     var agent: String?
+    var agentPID: Int32?
     /// The terminal device it's attached to, like `/dev/ttys003`.
     var tty: String?
     /// Part of macOS itself.
@@ -170,35 +171,20 @@ enum PortScanner {
                               started: info.map(ProcessFacts.started),
                               isSystem: ["/System/", "/usr/libexec/", "/usr/sbin/", "/Library/Apple/"].contains { path.hasPrefix($0) })
 
-        // Walk up through whatever started it: a shell, perhaps a coding agent, then the app whose window it's in.
-        var current = pid
-        var seen: Set<Int32> = []
-        while current > 1, seen.insert(current).inserted {
-            if entry.tty == nil, let info = ProcessFacts.info(current) { entry.tty = ProcessFacts.terminal(info) }
-            if current != pid, entry.agent == nil { entry.agent = agent(ProcessFacts.path(current)) }
-            if let app = NSRunningApplication(processIdentifier: current), app.activationPolicy == .regular {
-                entry.hostName = app.localizedName
-                entry.hostPID = current
-                entry.hostBundleID = app.bundleIdentifier
-                break
-            }
-            guard let parent = ProcessFacts.parent(current) else { break }
-            current = parent
-        }
+        let host = ProcessFacts.host(of: pid)
+        entry.hostName = host.name
+        entry.hostPID = host.pid
+        entry.hostBundleID = host.bundleID
+        entry.tty = host.tty
+        entry.agent = host.agent
+        entry.agentPID = host.agentPID
         return entry
-    }
-
-    private static func agent(_ path: String) -> String? {
-        let name = (path as NSString).lastPathComponent.lowercased()
-        if name == "claude" || path.contains("/claude/versions/") { return "Claude Code" }
-        if name == "codex" || name.hasPrefix("codex-") { return "Codex" }
-        return nil
     }
 
     /// `node …/node_modules/.bin/vite` is better called `vite` than `node`.
     private static func name(executable: String, arguments: [String]) -> String {
         let program = (executable as NSString).lastPathComponent
-        if let agent = agent(executable) { return agent }
+        if let agent = ProcessFacts.agent(executable) { return agent }
         let runners = ["node", "bun", "deno", "python", "ruby", "php", "java", "tsx", "ts-node", "uv", "uvx", "npx"]
         guard runners.contains(where: { program.lowercased().hasPrefix($0) }) else { return program.isEmpty ? "Unknown" : program }
         let rest = Array(arguments.dropFirst())
@@ -218,13 +204,14 @@ enum PortScanner {
     }
 }
 
-/// Brings the window a server runs in to the front.
+
+/// Brings the window a server or an agent session runs in to the front.
 @MainActor
 enum PortHost {
-    static func show(_ entry: PortEntry) {
-        guard let pid = entry.hostPID, let app = NSRunningApplication(processIdentifier: pid) else { return }
+    static func show(pid: Int32, bundleID: String?, tty: String?) {
+        guard let app = NSRunningApplication(processIdentifier: pid) else { return }
         // Terminal and iTerm can be asked for the exact tab; for anything else the app itself is as close as it gets.
-        if let tty = entry.tty, let script = tabScript(bundleID: entry.hostBundleID, tty: tty) {
+        if let tty, let script = tabScript(bundleID: bundleID, tty: tty) {
             var error: NSDictionary?
             NSAppleScript(source: script)?.executeAndReturnError(&error)
             if error == nil { return }
@@ -277,40 +264,103 @@ enum PortHost {
     }
 }
 
+/// What the window lists.
+enum PortsMode: String, CaseIterable, Identifiable {
+    case servers, all, agents
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .servers: return "Dev Servers"
+        case .all: return "All Ports"
+        case .agents: return "Agent Sessions"
+        }
+    }
+}
+
+/// A row of the window: a listening port or a coding agent session.
+enum PortsRow: Identifiable, Equatable {
+    case port(PortEntry)
+    case agent(AgentSession)
+
+    var id: String {
+        switch self {
+        case .port(let entry): return entry.id
+        case .agent(let session): return session.id
+        }
+    }
+
+    var folder: String? {
+        switch self {
+        case .port(let entry): return entry.folder
+        case .agent(let session): return session.folder
+        }
+    }
+
+    var hostName: String? {
+        switch self {
+        case .port(let entry): return entry.hostName
+        case .agent(let session): return session.hostName
+        }
+    }
+
+    /// The app to bring forward, with the terminal device when there is one.
+    var host: (pid: Int32, bundleID: String?, tty: String?)? {
+        switch self {
+        case .port(let entry): return entry.hostPID.map { ($0, entry.hostBundleID, entry.tty) }
+        case .agent(let session): return session.hostPID.map { ($0, session.hostBundleID, session.tty) }
+        }
+    }
+
+    /// What ⌘⇧C copies: a server's address, or the command that resumes a session.
+    var copyText: String? {
+        switch self {
+        case .port(let entry): return entry.url.absoluteString
+        case .agent(let session): return session.resumeCommand
+        }
+    }
+}
+
 @MainActor
 final class PortsPanelModel: ObservableObject {
     @Published var entries: [PortEntry] = []
+    @Published var sessions: [AgentSession] = []
     @Published var query = ""
-    /// False lists only dev servers; true lists every port something is listening on.
-    @Published var showAll = false
+    @Published var mode: PortsMode = .servers
     @Published var selectedID: String?
-    /// Servers that were just told to stop and haven't gone yet.
+    /// Rows that were just told to stop and haven't gone yet.
     @Published var stopping: Set<String> = []
     /// False until the first look at the ports comes back.
     @Published var loaded = false
     /// Bumped each time the window opens, so the view can put the cursor back in the search field.
     @Published var openCount = 0
 
-    var visible: [PortEntry] {
+    var visible: [PortsRow] {
         let query = query.trimmingCharacters(in: .whitespaces)
-        return entries.filter { (showAll || $0.isDevServer) && (query.isEmpty || $0.matches(query)) }
+        switch mode {
+        case .servers, .all:
+            return entries.filter { (mode == .all || $0.isDevServer) && (query.isEmpty || $0.matches(query)) }.map(PortsRow.port)
+        case .agents:
+            return sessions.filter { query.isEmpty || $0.matches(query) }.map(PortsRow.agent)
+        }
     }
 
-    var selected: PortEntry? {
-        let entries = visible
-        return entries.first { $0.id == selectedID } ?? entries.first
+    var selected: PortsRow? {
+        let rows = visible
+        return rows.first { $0.id == selectedID } ?? rows.first
     }
 
     func move(_ delta: Int) {
-        let entries = visible
-        guard !entries.isEmpty else { return }
-        let current = entries.firstIndex { $0.id == selectedID } ?? 0
-        selectedID = entries[min(max(current + delta, 0), entries.count - 1)].id
+        let rows = visible
+        guard !rows.isEmpty else { return }
+        let current = rows.firstIndex { $0.id == selectedID } ?? 0
+        selectedID = rows[min(max(current + delta, 0), rows.count - 1)].id
     }
 }
 
 /// The local ports window: the same kind of window as the clipboard history. Return opens the selected server
-/// in the browser.
+/// in the browser, or goes to the selected agent session.
 @MainActor
 final class PortsPanelController: NSObject, NSWindowDelegate {
     static let size = NSSize(width: 780, height: 460)
@@ -342,7 +392,7 @@ final class PortsPanelController: NSObject, NSWindowDelegate {
         panel.delegate = self
 
         let view = PortsView(model: model,
-                             onOpen: { [weak self] in self?.openInBrowser() },
+                             onOpen: { [weak self] in self?.openSelected() },
                              onShow: { [weak self] in self?.showHost() },
                              onStop: { [weak self] in self?.stopSelected() },
                              onSelect: { [weak self] id in self?.model.selectedID = id })
@@ -358,10 +408,10 @@ final class PortsPanelController: NSObject, NSWindowDelegate {
         if panel.isVisible { close() } else { open() }
     }
 
-    func open() {
+    func open(mode: PortsMode = .servers) {
         AppDelegate.shared.closePopups(except: self)
         model.query = ""
-        model.showAll = false
+        model.mode = mode
         model.selectedID = nil
         model.openCount += 1
 
@@ -374,7 +424,7 @@ final class PortsPanelController: NSObject, NSWindowDelegate {
         panel.makeKeyAndOrderFront(nil)
         startMonitoring()
 
-        // Servers come and go, so keep looking for as long as the window is up.
+        // Servers and sessions come and go, so keep looking for as long as the window is up.
         refresh()
         let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
@@ -395,16 +445,18 @@ final class PortsPanelController: NSObject, NSWindowDelegate {
         close()
     }
 
-    /// Shows every port rather than just dev servers, for tests.
-    func showAllForTesting() {
-        model.showAll = true
-    }
-
-    /// Selects the server on `port` once the list has loaded and, if asked, kills it. For tests.
-    func selectForTesting(port: Int, kill: Bool) {
+    /// Selects a row once the list has loaded (a server by port, or the first agent session whose title or agent
+    /// holds `text`) and, if asked, kills it. For tests.
+    func selectForTesting(port: Int? = nil, text: String? = nil, kill: Bool) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in
-            guard let entry = model.visible.first(where: { $0.port == port }) else { return }
-            model.selectedID = entry.id
+            let row = model.visible.first { row in
+                switch row {
+                case .port(let entry): return entry.port == port
+                case .agent(let session): return text.map { session.matches($0) } ?? false
+                }
+            }
+            guard let row else { return }
+            model.selectedID = row.id
             if kill { stopSelected() }
         }
     }
@@ -414,11 +466,13 @@ final class PortsPanelController: NSObject, NSWindowDelegate {
         scanning = true
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let entries = PortScanner.scan()
+            let sessions = AgentScanner.scan(ports: entries)
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.scanning = false
                 if self.model.entries != entries { self.model.entries = entries }
-                let alive = Set(entries.map(\.id))
+                if self.model.sessions != sessions { self.model.sessions = sessions }
+                let alive = Set(entries.map(\.id)).union(sessions.map(\.id))
                 if !self.model.stopping.isSubset(of: alive) { self.model.stopping.formIntersection(alive) }
                 if !self.model.loaded { self.model.loaded = true }
             }
@@ -427,23 +481,24 @@ final class PortsPanelController: NSObject, NSWindowDelegate {
 
     // MARK: Actions
 
-    private func openInBrowser() {
-        guard let entry = model.selected else { return }
+    /// Return: a server opens in the browser, an agent session comes to the front.
+    private func openSelected() {
+        guard case .port(let entry) = model.selected else { showHost(); return }
         close()
         NSWorkspace.shared.open(entry.url)
     }
 
-    private func copyAddress() {
-        guard let entry = model.selected else { return }
+    private func copySelected() {
+        guard let text = model.selected?.copyText else { NSSound.beep(); return }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(entry.url.absoluteString, forType: .string)
+        NSPasteboard.general.setString(text, forType: .string)
         close()
     }
 
     private func showHost() {
-        guard let entry = model.selected, entry.hostPID != nil else { NSSound.beep(); return }
+        guard let host = model.selected?.host else { NSSound.beep(); return }
         close()
-        PortHost.show(entry)
+        PortHost.show(pid: host.pid, bundleID: host.bundleID, tty: host.tty)
     }
 
     private func showFolder() {
@@ -453,14 +508,17 @@ final class PortsPanelController: NSObject, NSWindowDelegate {
     }
 
     private func stopSelected() {
-        guard let entry = model.selected, !model.stopping.contains(entry.id) else { return }
-        // Move to the next row first, so pressing the key again stops the next server rather than nothing.
-        let entries = model.visible
-        if let index = entries.firstIndex(where: { $0.id == entry.id }) {
-            model.selectedID = index + 1 < entries.count ? entries[index + 1].id : (index > 0 ? entries[index - 1].id : nil)
+        guard let row = model.selected, !model.stopping.contains(row.id) else { return }
+        // Move to the next row first, so pressing the key again stops the next one rather than nothing.
+        let rows = model.visible
+        if let index = rows.firstIndex(where: { $0.id == row.id }) {
+            model.selectedID = index + 1 < rows.count ? rows[index + 1].id : (index > 0 ? rows[index - 1].id : nil)
         }
-        model.stopping.insert(entry.id)
-        PortScanner.stop(entry)
+        model.stopping.insert(row.id)
+        switch row {
+        case .port(let entry): PortScanner.stop(entry)
+        case .agent(let session): AgentScanner.stop(session)
+        }
         for delay in [0.3, 1.0, 1.9] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 if self?.panel.isVisible == true { self?.refresh() }
@@ -497,15 +555,18 @@ final class PortsPanelController: NSObject, NSWindowDelegate {
         case kVK_UpArrow where flags.isEmpty, kVK_ANSI_P where flags == .control:
             model.move(-1)
         case kVK_Return, kVK_ANSI_KeypadEnter:
-            if flags == .command { showHost() } else { openInBrowser() }
+            if flags == .command { showHost() } else { openSelected() }
         case kVK_ANSI_C where flags == [.command, .shift]:
-            copyAddress()
+            copySelected()
         case kVK_ANSI_R where flags == .command:
             showFolder()
         case kVK_ANSI_X where flags == .control:
             stopSelected()
         case kVK_Tab where flags.isEmpty || flags == .shift:
-            model.showAll.toggle()
+            let all = PortsMode.allCases
+            let index = all.firstIndex(of: model.mode) ?? 0
+            model.mode = all[(index + (flags == .shift ? all.count - 1 : 1)) % all.count]
+            model.selectedID = nil
         default:
             return panel.performEditShortcut(event)
         }
@@ -524,38 +585,40 @@ struct PortsView: View {
     @FocusState private var searching: Bool
 
     var body: some View {
-        let entries = model.visible
-        let selected = entries.first { $0.id == model.selectedID } ?? entries.first
+        let rows = model.visible
+        let selected = rows.first { $0.id == model.selectedID } ?? rows.first
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(.secondary)
-                TextField("Search ports, servers and folders…", text: $model.query)
+                TextField(model.mode == .agents ? "Search sessions, agents and folders…" : "Search ports, servers and folders…",
+                          text: $model.query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 17))
                     .focused($searching)
-                Picker("Show", selection: $model.showAll) {
-                    Text("Dev Servers").tag(false)
-                    Text("All Ports").tag(true)
+                Picker("Show", selection: $model.mode) {
+                    ForEach(PortsMode.allCases) { Text($0.title).tag($0) }
                 }
                 .labelsHidden()
                 .pickerStyle(.menu)
                 .fixedSize()
-                .help("Switch between dev servers and every port (Tab)")
+                .help("Switch between dev servers, every port and agent sessions (Tab)")
             }
             .padding(.horizontal, 16)
             .frame(height: 52)
             Divider()
-            if entries.isEmpty {
+            if rows.isEmpty {
                 emptyState
             } else {
                 HStack(spacing: 0) {
-                    list(entries, selected: selected)
+                    list(rows, selected: selected)
                         .frame(width: 300)
                     Divider()
-                    if let selected {
-                        detail(selected)
+                    switch selected {
+                    case .port(let entry): portDetail(entry)
+                    case .agent(let session): agentDetail(session)
+                    case nil: EmptyView()
                     }
                 }
             }
@@ -578,58 +641,70 @@ struct PortsView: View {
             if !model.loaded {
                 ProgressView().controlSize(.small)
             } else {
-                Image(systemName: searching ? "magnifyingglass" : "network.slash")
+                Image(systemName: searching ? "magnifyingglass" : (model.mode == .agents ? "terminal" : "network.slash"))
                     .font(.system(size: 30, weight: .light))
                     .foregroundStyle(.tertiary)
-                Text(searching ? "No matches" : (model.showAll ? "Nothing is listening" : "No dev servers running"))
+                Text(searching ? "No matches" : emptyTitle)
                     .font(.headline)
-                if !model.showAll, model.entries.contains(where: { !$0.isDevServer }) {
-                    Text("Press Tab to see every port in use.").font(.callout).foregroundStyle(.secondary)
-                } else if searching {
+                if searching {
                     Text("Try another search.").font(.callout).foregroundStyle(.secondary)
+                } else if model.mode == .servers {
+                    Text("Press Tab for every port in use, and again for agent sessions.").font(.callout).foregroundStyle(.secondary)
+                } else if model.mode == .agents {
+                    Text("Claude Code, Codex and Antigravity sessions show up here while they run.")
+                        .font(.callout).foregroundStyle(.secondary)
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func list(_ entries: [PortEntry], selected: PortEntry?) -> some View {
+    private var emptyTitle: String {
+        switch model.mode {
+        case .servers: return "No dev servers running"
+        case .all: return "Nothing is listening"
+        case .agents: return "No agent sessions running"
+        }
+    }
+
+    private func list(_ rows: [PortsRow], selected: PortsRow?) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 1) {
-                    ForEach(entries) { entry in
+                    ForEach(rows) { row in
+                        let stopping = model.stopping.contains(row.id)
                         HStack(spacing: 9) {
-                            Circle()
-                                .fill(model.stopping.contains(entry.id) ? Color.orange : Color.green)
-                                .frame(width: 7, height: 7)
-                                .frame(width: 14)
-                            Text(verbatim: ":\(entry.port)")
-                                .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                            Text(entry.name)
-                                .font(.system(size: 13))
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            Spacer(minLength: 4)
-                            if let folder = entry.folderName {
-                                Text(folder)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
+                            switch row {
+                            case .port(let entry):
+                                dot(stopping ? .orange : .green)
+                                Text(verbatim: ":\(entry.port)")
+                                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                                Text(entry.name)
+                                    .font(.system(size: 13))
                                     .lineLimit(1)
                                     .truncationMode(.middle)
-                                    .layoutPriority(-1)
+                                Spacer(minLength: 4)
+                                trailing(entry.folderName)
+                            case .agent(let session):
+                                dot(stopping ? .orange : (session.isBusy ? .green : Color.secondary.opacity(0.6)))
+                                Text(session.title)
+                                    .font(.system(size: 13))
+                                    .lineLimit(1)
+                                Spacer(minLength: 4)
+                                trailing(session.agent)
                             }
                         }
                         .padding(.horizontal, 8)
                         .frame(height: 34)
-                        .opacity(model.stopping.contains(entry.id) ? 0.45 : 1)
+                        .opacity(stopping ? 0.45 : 1)
                         .background(
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(Color.primary.opacity(entry.id == selected?.id ? 0.12 : 0))
+                                .fill(Color.primary.opacity(row.id == selected?.id ? 0.12 : 0))
                         )
-                        .id(entry.id)
+                        .id(row.id)
                         .contentShape(Rectangle())
-                        .gesture(TapGesture(count: 2).onEnded { onSelect(entry.id); onOpen() })
-                        .simultaneousGesture(TapGesture().onEnded { onSelect(entry.id) })
+                        .gesture(TapGesture(count: 2).onEnded { onSelect(row.id); onOpen() })
+                        .simultaneousGesture(TapGesture().onEnded { onSelect(row.id) })
                     }
                 }
                 .padding(8)
@@ -640,53 +715,103 @@ struct PortsView: View {
         }
     }
 
-    private func detail(_ entry: PortEntry) -> some View {
+    private func dot(_ color: Color) -> some View {
+        Circle().fill(color).frame(width: 7, height: 7).frame(width: 14)
+    }
+
+    @ViewBuilder private func trailing(_ text: String?) -> some View {
+        if let text {
+            Text(text)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .fixedSize()
+        }
+    }
+
+    private func portDetail(_ entry: PortEntry) -> some View {
         let stopping = model.stopping.contains(entry.id)
-        return VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(entry.address)
-                        .font(.system(size: 22, weight: .semibold, design: .monospaced))
-                        .lineLimit(1)
-                    Text([entry.name, entry.folderName].compactMap { $0 }.joined(separator: " in "))
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                HStack(spacing: 8) {
-                    Button(action: onOpen) { Label("Open", systemImage: "safari") }
-                    if let host = entry.hostName {
-                        Button(action: onShow) { Label("Show \(host)", systemImage: "macwindow") }
-                    }
-                    Spacer(minLength: 0)
-                    Button(role: .destructive, action: onStop) {
-                        Label(stopping ? "Stopping…" : "Kill", systemImage: "xmark.octagon")
-                    }
-                    .tint(.red)
-                    .disabled(stopping)
-                }
-                .buttonStyle(.glass)
-                .controlSize(.small)
-                if entry.exposed {
-                    Label("Other devices on your network can reach this port.", systemImage: "wifi")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.orange)
-                }
-                ScrollView {
-                    Text(entry.command)
-                        .font(.system(size: 11.5, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(9)
-                }
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.06)))
+        var facts: [(String, String)] = [("Process", "\((entry.executable as NSString).lastPathComponent) (PID \(entry.pid))")]
+        if let host = entry.hostLabel { facts.append(("Running in", host)) }
+        if let folder = entry.folder { facts.append(("Folder", (folder as NSString).abbreviatingWithTildeInPath)) }
+        if let started = entry.started { facts.append(("Started", started.formatted(.relative(presentation: .numeric)))) }
+        return detail(facts: facts) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(entry.address)
+                    .font(.system(size: 22, weight: .semibold, design: .monospaced))
+                    .lineLimit(1)
+                Text([entry.name, entry.folderName].compactMap { $0 }.joined(separator: " in "))
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            HStack(spacing: 8) {
+                Button(action: onOpen) { Label("Open", systemImage: "safari") }
+                if let host = entry.hostName {
+                    Button(action: onShow) { Label("Show \(host)", systemImage: "macwindow") }
+                }
+                Spacer(minLength: 0)
+                stopButton("Kill", stopping: stopping)
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            if entry.exposed {
+                Label("Other devices on your network can reach this port.", systemImage: "wifi")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.orange)
+            }
+            commandBox(entry.command)
+        }
+    }
+
+    private func agentDetail(_ session: AgentSession) -> some View {
+        let stopping = model.stopping.contains(session.id)
+        var facts: [(String, String)] = []
+        if let host = session.hostName, !session.isApp { facts.append(("Running in", host)) }
+        if let folder = session.folder { facts.append(("Folder", (folder as NSString).abbreviatingWithTildeInPath)) }
+        if let branch = session.branch { facts.append(("Branch", branch)) }
+        if !session.ports.isEmpty { facts.append(("Servers", session.ports.map { ":\($0)" }.joined(separator: "  "))) }
+        if let started = session.started { facts.append(("Started", started.formatted(.relative(presentation: .numeric)))) }
+        if let active = session.lastActive { facts.append((session.isApp ? "Last thread" : "Last active", active.formatted(.relative(presentation: .numeric)))) }
+        return detail(facts: facts) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(session.title)
+                    .font(.system(size: 18, weight: .semibold))
+                    .lineLimit(2)
+                HStack(spacing: 6) {
+                    Text(session.isApp ? "\(session.agent) desktop app" : session.agent)
+                    if let status = session.status {
+                        Text("·")
+                        Circle().fill(session.isBusy ? Color.green : Color.secondary.opacity(0.6)).frame(width: 6, height: 6)
+                        Text(status)
+                    }
+                }
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 8) {
+                if let host = session.hostName {
+                    Button(action: onShow) { Label("Show \(host)", systemImage: "macwindow") }
+                }
+                Spacer(minLength: 0)
+                stopButton(session.isApp ? "Quit" : "Kill", stopping: stopping)
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            if !(session.resumeCommand ?? session.command).isEmpty { commandBox(session.resumeCommand ?? session.command) }
+        }
+    }
+
+    /// The right side: a header and buttons on top, then rows of facts.
+    private func detail<Header: View>(facts: [(String, String)], @ViewBuilder header: () -> Header) -> some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 10, content: header)
+                .padding(14)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             Divider()
             VStack(spacing: 0) {
-                let facts = facts(entry)
                 ForEach(Array(facts.enumerated()), id: \.offset) { index, fact in
                     if index > 0 { Divider().opacity(0.5) }
                     HStack {
@@ -703,30 +828,48 @@ struct PortsView: View {
         }
     }
 
-    private func facts(_ entry: PortEntry) -> [(String, String)] {
-        var rows: [(String, String)] = [("Process", "\((entry.executable as NSString).lastPathComponent) (PID \(entry.pid))")]
-        if let host = entry.hostLabel { rows.append(("Running in", host)) }
-        if let folder = entry.folder { rows.append(("Folder", (folder as NSString).abbreviatingWithTildeInPath)) }
-        if let started = entry.started {
-            rows.append(("Started", started.formatted(.relative(presentation: .numeric))))
+    private func stopButton(_ title: String, stopping: Bool) -> some View {
+        Button(role: .destructive, action: onStop) {
+            Label(stopping ? "Stopping…" : title, systemImage: "xmark.octagon")
         }
-        return rows
+        .tint(.red)
+        .disabled(stopping)
     }
 
-    private func footer(_ selected: PortEntry?) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: "network")
+    private func commandBox(_ text: String) -> some View {
+        ScrollView {
+            Text(text)
+                .font(.system(size: 11.5, design: .monospaced))
                 .foregroundStyle(.secondary)
-            Text("Local Ports")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(9)
+        }
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.06)))
+    }
+
+    private func footer(_ selected: PortsRow?) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: model.mode == .agents ? "terminal" : "network")
+                .foregroundStyle(.secondary)
+            Text(model.mode == .agents ? "Agent Sessions" : "Local Ports")
                 .foregroundStyle(.secondary)
             Spacer()
-            if let selected {
+            switch selected {
+            case .port(let entry):
                 KeyHint(label: "Open", keys: ["↩"])
-                if let host = selected.hostName { KeyHint(label: "Show \(host)", keys: ["⌘", "↩"]) }
+                if let host = entry.hostName { KeyHint(label: "Show \(host)", keys: ["⌘", "↩"]) }
                 KeyHint(label: "Copy URL", keys: ["⌘", "⇧", "C"])
-                if selected.folder != nil { KeyHint(label: "Folder", keys: ["⌘", "R"]) }
+                if entry.folder != nil { KeyHint(label: "Folder", keys: ["⌘", "R"]) }
                 KeyHint(label: "Kill", keys: ["⌃", "X"])
+            case .agent(let session):
+                if let host = session.hostName { KeyHint(label: "Show \(host)", keys: ["↩"]) }
+                if session.resumeCommand != nil { KeyHint(label: "Copy Resume Command", keys: ["⌘", "⇧", "C"]) }
+                if session.folder != nil { KeyHint(label: "Folder", keys: ["⌘", "R"]) }
+                KeyHint(label: session.isApp ? "Quit" : "Kill", keys: ["⌃", "X"])
+            case nil:
+                EmptyView()
             }
+            KeyHint(label: "Switch View", keys: ["⇥"])
         }
         .font(.system(size: 11.5))
         .lineLimit(1)

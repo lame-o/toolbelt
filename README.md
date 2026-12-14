@@ -37,7 +37,7 @@ no account and sends nothing anywhere.
 - **Clipboard history.** Search everything you copied and paste it again.
 - **Snippets.** Save text you reuse, then paste it from a search or by typing a keyword.
 - **File browser.** Your downloads and saved files sorted by type with a live preview, without moving any of them.
-- **Local ports.** See the dev servers running on your Mac, open one, jump to the terminal it runs in, or kill it.
+- **Local ports and agent sessions.** See the dev servers and the Claude Code, Codex and Antigravity sessions running on your Mac, jump to one, or kill it.
 
 ## Shortcuts
 
@@ -293,12 +293,30 @@ Press <kbd>⌥</kbd> <kbd>P</kbd> to see what's listening on this Mac: each dev 
 | <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>C</kbd> | Copies the address |
 | <kbd>⌘</kbd> <kbd>R</kbd> | Shows its folder in Finder |
 | <kbd>⌃</kbd> <kbd>X</kbd> | Kills it: asks it to quit, then forces it if it hasn't after a moment |
-| <kbd>⇥</kbd> | Switches between dev servers and every port |
+| <kbd>⇥</kbd> | Switches between dev servers, every port and agent sessions |
 
 Dev servers are ports below 49152 that don't belong to macOS; the rest (AirDrop, helper ports apps open at random)
 are under All Ports. A server that other devices on your network can reach is flagged. In Terminal and iTerm,
 showing a server selects its exact tab (macOS asks once before Toolbelt can control them); other apps are brought
 to the front. Programs run by other users aren't listed.
+
+### Agent sessions
+
+Press <kbd>⇥</kbd> twice in the window (or pick Agent Sessions from the menu bar menu or Search) to list the coding
+agents that are running: every Claude Code, Codex and Antigravity session in a terminal, plus the Codex and
+Antigravity desktop apps. Each shows its name, whether it's busy, the app it runs in, its folder and git branch,
+the dev servers it started, and when it started and was last active. Busy sessions come first.
+
+| Key | What it does |
+| --- | --- |
+| <kbd>↩</kbd> | Goes to the terminal or app the session runs in |
+| <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>C</kbd> | Copies the command that resumes a Claude Code session |
+| <kbd>⌘</kbd> <kbd>R</kbd> | Shows its folder in Finder |
+| <kbd>⌃</kbd> <kbd>X</kbd> | Kills a terminal session, or quits a desktop app |
+
+Names and busy/idle come from the record Claude Code keeps of each live session; Codex and Antigravity sessions in a
+terminal are named after their folder. A desktop app keeps its threads inside itself, so it gets one row: the
+Codex app's is named after the thread used last and lists the recent ones.
 
 ## How it's built
 
@@ -313,7 +331,7 @@ There's no Xcode project and no dependencies: `build.sh` calls `swiftc` on `Sour
 | `ClipboardHistory.swift`, `ClipboardPanel.swift` | The clipboard history: watcher, saved entries and the window |
 | `Snippets.swift`, `SnippetPanel.swift` | Snippets: the saved list, placeholders, keyword expansion and the search window |
 | `FilesPanel.swift` | The file browser: folder scan, the window and its previews |
-| `PortsPanel.swift` | Local ports: the scan for listening programs, the window, and showing or killing a server |
+| `PortsPanel.swift`, `AgentSessions.swift` | Local ports and agent sessions: the scans, the window, and showing or killing a server or session |
 | `HotKeys.swift` | Rebindable global shortcuts, with key-release events for hold-to-pick |
 | `SettingsView.swift` | The Settings window |
 | `ShakeDetector.swift`, `Shelf*.swift`, `ItemViews.swift` | The shelf |
