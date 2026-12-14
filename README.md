@@ -300,6 +300,10 @@ are under All Ports. A server that other devices on your network can reach is fl
 showing a server selects its exact tab (macOS asks once before Toolbelt can control them); other apps are brought
 to the front. Programs run by other users aren't listed.
 
+When killing something does more than it looks like, the window says so before you do it and asks for a second
+press: the port belongs to an agent session, an app or macOS, the same process serves other ports, a session is
+in the middle of working, or quitting a desktop app takes every thread with it.
+
 ### Agent sessions
 
 Press <kbd>⇥</kbd> twice in the window (or pick Agent Sessions from the menu bar menu or Search) to list the coding

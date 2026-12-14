@@ -257,7 +257,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// render those views straight to a PNG. `--clipboard-history` opens the clipboard history, and
     /// `--clipboard-snapshot out.png` renders it (`--clipboard-query text` types a search first); `--snippets` and `--snippets-snapshot` do the same for the
     /// snippet search, `--files` and `--files-snapshot` do it for the file browser (`--files-select name` picks a file and
-    /// `--files-expand` opens its preview up), `--search text` opens the search with that typed (`--search-move 9,-9` presses ↓ nine times then ↑ nine, `--search-snapshot out.png` renders it), `--ports` opens the local ports (`--ports-all` lists every port, `--ports-agents` lists agent sessions and `--ports-agent text` picks one, `--ports-select 3000` picks a port, `--ports-kill 3000` kills one, `--ports-snapshot out.png` renders it), and `--snippet-expand text` prints a snippet with its placeholders filled in.
+    /// `--files-expand` opens its preview up), `--search text` opens the search with that typed (`--search-move 9,-9` presses ↓ nine times then ↑ nine, `--search-snapshot out.png` renders it), `--ports` opens the local ports (`--ports-all` lists every port, `--ports-agents` lists agent sessions and `--ports-agent text` picks one (`--ports-arm` presses kill on it once), `--ports-select 3000` picks a port, `--ports-kill 3000` kills one, `--ports-snapshot out.png` renders it), and `--snippet-expand text` prints a snippet with its placeholders filled in.
     private func handleTestArguments() {
         let args = CommandLine.arguments
         func value(_ flag: String) -> String? {
@@ -301,7 +301,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ports.open(mode: args.contains("--ports-agents") ? .agents : args.contains("--ports-all") ? .all : .servers)
             if let port = value("--ports-select").flatMap(Int.init) { ports.selectForTesting(port: port, kill: false) }
             if let port = value("--ports-kill").flatMap(Int.init) { ports.selectForTesting(port: port, kill: true) }
-            if let text = value("--ports-agent") { ports.selectForTesting(text: text, kill: false) }
+            if let text = value("--ports-agent") { ports.selectForTesting(text: text, kill: false, arm: args.contains("--ports-arm")) }
             if let out = value("--ports-snapshot") {
                 Self.snapshot(after: 2, ports.contentView, to: URL(fileURLWithPath: out)) {}
             }

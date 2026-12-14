@@ -331,6 +331,8 @@ final class PortsPanelModel: ObservableObject {
     @Published var selectedID: String?
     /// Rows that were just told to stop and haven't gone yet.
     @Published var stopping: Set<String> = []
+    /// The row whose kill was pressed once and needs a second press, because killing it has a side effect.
+    @Published var armedID: String?
     /// False until the first look at the ports comes back.
     @Published var loaded = false
     /// Bumped each time the window opens, so the view can put the cursor back in the search field.
@@ -356,6 +358,48 @@ final class PortsPanelModel: ObservableObject {
         guard !rows.isEmpty else { return }
         let current = rows.firstIndex { $0.id == selectedID } ?? 0
         selectedID = rows[min(max(current + delta, 0), rows.count - 1)].id
+    }
+
+    /// What killing a row does beyond the obvious, in a sentence or two. Nil when it only stops the thing shown.
+    func warning(for row: PortsRow) -> String? {
+        var parts: [String] = []
+        switch row {
+        case .port(let entry):
+            let path = entry.executable
+            if let agent = ProcessFacts.agent(path) {
+                parts.append("This port belongs to a \(agent) session, and killing it ends that session.")
+            } else if entry.isSystem {
+                parts.append("This is part of macOS. Killing it can break a system feature until macOS starts it again.")
+            } else if let app = Self.owningApp(path) {
+                parts.append("This is part of \(app). Killing it can make \(app) misbehave or quit.")
+            } else if Self.databases.contains(where: { (path as NSString).lastPathComponent.lowercased().hasPrefix($0) }) {
+                parts.append("This is a database. Anything connected to it loses its connection.")
+            }
+            let others = entries.filter { $0.pid == entry.pid && $0.port != entry.port }.map { ":\($0.port)" }
+            if !others.isEmpty {
+                parts.append("The same process also serves \(others.formatted(.list(type: .and))), which will close too.")
+            }
+        case .agent(let session):
+            if session.isApp {
+                parts.append("This quits the whole \(session.hostName ?? session.agent) app, along with every thread running in it.")
+            } else if session.isBusy {
+                parts.append("It's working right now, and killing it cuts that work off part-way.")
+            }
+            if !session.ports.isEmpty {
+                let ports = session.ports.map { ":\($0)" }.formatted(.list(type: .and))
+                parts.append("The \(session.ports.count == 1 ? "server" : "servers") it started (\(ports)) may stop too.")
+            }
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+
+    private static let databases = ["postgres", "redis-server", "mysqld", "mariadbd", "mongod", "memcached"]
+
+    /// The app in an Applications folder that a program is a part of, if it is.
+    private static func owningApp(_ path: String) -> String? {
+        guard path.contains("/Applications/"),
+              let bundle = path.components(separatedBy: "/").first(where: { $0.hasSuffix(".app") }) else { return nil }
+        return String(bundle.dropLast(4))
     }
 }
 
@@ -413,6 +457,7 @@ final class PortsPanelController: NSObject, NSWindowDelegate {
         model.query = ""
         model.mode = mode
         model.selectedID = nil
+        model.armedID = nil
         model.openCount += 1
 
         let mouse = NSEvent.mouseLocation
@@ -447,7 +492,7 @@ final class PortsPanelController: NSObject, NSWindowDelegate {
 
     /// Selects a row once the list has loaded (a server by port, or the first agent session whose title or agent
     /// holds `text`) and, if asked, kills it. For tests.
-    func selectForTesting(port: Int? = nil, text: String? = nil, kill: Bool) {
+    func selectForTesting(port: Int? = nil, text: String? = nil, kill: Bool, arm: Bool = false) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in
             let row = model.visible.first { row in
                 switch row {
@@ -458,6 +503,7 @@ final class PortsPanelController: NSObject, NSWindowDelegate {
             guard let row else { return }
             model.selectedID = row.id
             if kill { stopSelected() }
+            if arm, model.warning(for: row) != nil { model.armedID = row.id }
         }
     }
 
@@ -509,6 +555,13 @@ final class PortsPanelController: NSObject, NSWindowDelegate {
 
     private func stopSelected() {
         guard let row = model.selected, !model.stopping.contains(row.id) else { return }
+        // A kill with a side effect takes two presses: the first points at the warning.
+        if model.warning(for: row) != nil, model.armedID != row.id {
+            model.selectedID = row.id
+            model.armedID = row.id
+            return
+        }
+        model.armedID = nil
         // Move to the next row first, so pressing the key again stops the next one rather than nothing.
         let rows = model.visible
         if let index = rows.firstIndex(where: { $0.id == row.id }) {
@@ -629,6 +682,10 @@ struct PortsView: View {
         .background(Color(nsColor: .windowBackgroundColor).opacity(0.5))
         .onAppear { focusSearch() }
         .onChange(of: model.openCount) { focusSearch() }
+        // Looking at anything else takes back a first press of kill.
+        .onChange(of: selected?.id) { _, id in
+            if model.armedID != id { model.armedID = nil }
+        }
     }
 
     private func focusSearch() {
@@ -677,21 +734,26 @@ struct PortsView: View {
                             switch row {
                             case .port(let entry):
                                 dot(stopping ? .orange : .green)
+                                // The port never wraps or shortens; the name keeps its room next; the folder gives way first.
                                 Text(verbatim: ":\(entry.port)")
                                     .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                                    .lineLimit(1)
+                                    .fixedSize()
                                 Text(entry.name)
                                     .font(.system(size: 13))
                                     .lineLimit(1)
-                                    .truncationMode(.middle)
+                                    .truncationMode(.tail)
+                                    .layoutPriority(1)
                                 Spacer(minLength: 4)
-                                trailing(entry.folderName)
+                                trailing(entry.folderName, shrinks: true)
                             case .agent(let session):
                                 dot(stopping ? .orange : (session.isBusy ? .green : Color.secondary.opacity(0.6)))
                                 Text(session.title)
                                     .font(.system(size: 13))
                                     .lineLimit(1)
+                                    .truncationMode(.tail)
                                 Spacer(minLength: 4)
-                                trailing(session.agent)
+                                trailing(session.agent, shrinks: false)
                             }
                         }
                         .padding(.horizontal, 8)
@@ -719,14 +781,16 @@ struct PortsView: View {
         Circle().fill(color).frame(width: 7, height: 7).frame(width: 14)
     }
 
-    @ViewBuilder private func trailing(_ text: String?) -> some View {
+    /// The quiet label at the end of a row. One that `shrinks` is cut short before anything else in the row is.
+    @ViewBuilder private func trailing(_ text: String?, shrinks: Bool) -> some View {
         if let text {
             Text(text)
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .truncationMode(.middle)
-                .fixedSize()
+                .truncationMode(.tail)
+                .fixedSize(horizontal: !shrinks, vertical: false)
+                .layoutPriority(shrinks ? -1 : 0)
         }
     }
 
@@ -753,14 +817,15 @@ struct PortsView: View {
                     Button(action: onShow) { Label("Show \(host)", systemImage: "macwindow") }
                 }
                 Spacer(minLength: 0)
-                stopButton("Kill", stopping: stopping)
+                stopButton("Kill", row: .port(entry), stopping: stopping)
             }
             .buttonStyle(.glass)
             .controlSize(.small)
+            warningLabel(.port(entry))
             if entry.exposed {
                 Label("Other devices on your network can reach this port.", systemImage: "wifi")
                     .font(.system(size: 11.5))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.secondary)
             }
             commandBox(entry.command)
         }
@@ -796,10 +861,11 @@ struct PortsView: View {
                     Button(action: onShow) { Label("Show \(host)", systemImage: "macwindow") }
                 }
                 Spacer(minLength: 0)
-                stopButton(session.isApp ? "Quit" : "Kill", stopping: stopping)
+                stopButton(session.isApp ? "Quit" : "Kill", row: .agent(session), stopping: stopping)
             }
             .buttonStyle(.glass)
             .controlSize(.small)
+            warningLabel(.agent(session))
             if !(session.resumeCommand ?? session.command).isEmpty { commandBox(session.resumeCommand ?? session.command) }
         }
     }
@@ -828,12 +894,32 @@ struct PortsView: View {
         }
     }
 
-    private func stopButton(_ title: String, stopping: Bool) -> some View {
-        Button(role: .destructive, action: onStop) {
-            Label(stopping ? "Stopping…" : title, systemImage: "xmark.octagon")
+    private func stopButton(_ title: String, row: PortsRow, stopping: Bool) -> some View {
+        let armed = model.armedID == row.id
+        return Button(role: .destructive, action: onStop) {
+            Label(stopping ? "Stopping…" : (armed ? "\(title) Anyway" : title), systemImage: "xmark.octagon")
         }
         .tint(.red)
         .disabled(stopping)
+    }
+
+    /// What else killing the row does, shown before it's killed and lit up once kill has been pressed.
+    @ViewBuilder private func warningLabel(_ row: PortsRow) -> some View {
+        if let warning = model.warning(for: row) {
+            let armed = model.armedID == row.id
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(warning).fixedSize(horizontal: false, vertical: true)
+                    if armed { Text("Press ⌃X again to go ahead.").fontWeight(.semibold) }
+                }
+            }
+            .font(.system(size: 11.5))
+            .foregroundStyle(.orange)
+            .padding(armed ? 8 : 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.orange.opacity(armed ? 0.14 : 0)))
+        }
     }
 
     private func commandBox(_ text: String) -> some View {
@@ -860,12 +946,12 @@ struct PortsView: View {
                 if let host = entry.hostName { KeyHint(label: "Show \(host)", keys: ["⌘", "↩"]) }
                 KeyHint(label: "Copy URL", keys: ["⌘", "⇧", "C"])
                 if entry.folder != nil { KeyHint(label: "Folder", keys: ["⌘", "R"]) }
-                KeyHint(label: "Kill", keys: ["⌃", "X"])
+                KeyHint(label: model.armedID == entry.id ? "Kill Anyway" : "Kill", keys: ["⌃", "X"])
             case .agent(let session):
                 if let host = session.hostName { KeyHint(label: "Show \(host)", keys: ["↩"]) }
-                if session.resumeCommand != nil { KeyHint(label: "Copy Resume Command", keys: ["⌘", "⇧", "C"]) }
+                if session.resumeCommand != nil { KeyHint(label: "Copy Resume", keys: ["⌘", "⇧", "C"]) }
                 if session.folder != nil { KeyHint(label: "Folder", keys: ["⌘", "R"]) }
-                KeyHint(label: session.isApp ? "Quit" : "Kill", keys: ["⌃", "X"])
+                KeyHint(label: (session.isApp ? "Quit" : "Kill") + (model.armedID == session.id ? " Anyway" : ""), keys: ["⌃", "X"])
             case nil:
                 EmptyView()
             }
