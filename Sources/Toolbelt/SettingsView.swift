@@ -927,13 +927,13 @@ private struct PortSettings: View {
             }
 
             Section {
-                LabeledContent("Dev servers", value: "Ports below 49152 that aren't part of macOS")
-                LabeledContent("All ports", value: "Everything your programs are listening on")
+                LabeledContent("Dev servers", value: "Ports below 49152")
+                LabeledContent("All ports", value: "Everything your programs listen on, except macOS itself")
                 LabeledContent("Agent sessions", value: "Claude Code, Codex and Antigravity")
             } header: {
                 SectionTitle("What's listed")
             } footer: {
-                Footnote("Killing asks the program to quit, then forces it if it hasn't after a moment. When a kill does more than it looks like (it ends an agent session, belongs to an app or macOS, or closes other ports too), the window says so and asks for a second press. Showing the exact tab works in Terminal and iTerm, and macOS asks once before Toolbelt can control them; other apps are brought to the front. Programs run by other users or by macOS as an administrator aren't listed.")
+                Footnote("Killing asks the program to quit, then forces it if it hasn't after a moment. When a kill does more than it looks like (it ends an agent session, belongs to an app, or closes other ports too), the window says so and asks for a second press. Showing the exact tab works in Terminal and iTerm, and macOS asks once before Toolbelt can control them; other apps are brought to the front. Programs run by other users or by macOS as an administrator aren't listed.")
                 Footnote("Agent sessions lists each Claude Code, Codex and Antigravity session in a terminal, with its name, folder, branch and the servers it started, plus the Codex and Antigravity desktop apps. Return goes to the session, ⌘⇧C copies the command that resumes a Claude Code session, and ⌃X kills a terminal session or quits a desktop app.")
             }
         }

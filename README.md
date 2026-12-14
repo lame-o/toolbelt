@@ -295,13 +295,14 @@ Press <kbd>⌥</kbd> <kbd>P</kbd> to see what's listening on this Mac: each dev 
 | <kbd>⌃</kbd> <kbd>X</kbd> | Kills it: asks it to quit, then forces it if it hasn't after a moment |
 | <kbd>⇥</kbd> | Switches between dev servers, every port and agent sessions |
 
-Dev servers are ports below 49152 that don't belong to macOS; the rest (AirDrop, helper ports apps open at random)
-are under All Ports. A server that other devices on your network can reach is flagged. In Terminal and iTerm,
+Dev servers are ports below 49152; the rest (helper ports that apps and agent sessions open at random) are under
+All Ports. macOS's own services, such as AirDrop and Handoff, are never listed: they're always there and killing one
+only breaks a feature until macOS starts it again. A server that other devices on your network can reach is flagged. In Terminal and iTerm,
 showing a server selects its exact tab (macOS asks once before Toolbelt can control them); other apps are brought
 to the front. Programs run by other users aren't listed.
 
 When killing something does more than it looks like, the window says so before you do it and asks for a second
-press: the port belongs to an agent session, an app or macOS, the same process serves other ports, a session is
+press: the port belongs to an agent session or an app, the same process serves other ports, a session is
 in the middle of working, or quitting a desktop app takes every thread with it.
 
 ### Agent sessions

@@ -47,7 +47,7 @@ struct PortEntry: Identifiable, Equatable {
     }
 
     /// Ports from 49152 up are handed out at random to whatever asks; servers people start on purpose sit below.
-    var isDevServer: Bool { !isSystem && port < 49152 }
+    var isDevServer: Bool { port < 49152 }
 
     func matches(_ query: String) -> Bool {
         [String(port), address, name, command, folder ?? "", hostLabel ?? ""].contains { $0.localizedCaseInsensitiveContains(query) }
@@ -122,8 +122,9 @@ enum ProcessFacts {
 }
 
 enum PortScanner {
-    /// Every TCP port something is listening on, lowest first. Takes a moment, so call it off the main thread.
-    /// Only this user's programs: macOS doesn't show the rest without an administrator password.
+    /// Every TCP port one of this user's programs is listening on, lowest first. Takes a moment, so call it off
+    /// the main thread. macOS's own services (AirDrop, Handoff and the like) are left out: they're always there,
+    /// there's nothing to open, and killing one only breaks a feature until macOS starts it again.
     static func scan() -> [PortEntry] {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
@@ -155,7 +156,8 @@ enum PortScanner {
         let own = getpid()
         return order.compactMap { listener -> PortEntry? in
             guard listener.pid != own else { return nil }
-            return entry(pid: listener.pid, port: listener.port, exposed: exposedByListener["\(listener.pid):\(listener.port)"] ?? false)
+            let entry = entry(pid: listener.pid, port: listener.port, exposed: exposedByListener["\(listener.pid):\(listener.port)"] ?? false)
+            return entry.isSystem ? nil : entry
         }
         .sorted { ($0.port, $0.pid) < ($1.port, $1.pid) }
     }
@@ -368,8 +370,6 @@ final class PortsPanelModel: ObservableObject {
             let path = entry.executable
             if let agent = ProcessFacts.agent(path) {
                 parts.append("This port belongs to a \(agent) session, and killing it ends that session.")
-            } else if entry.isSystem {
-                parts.append("This is part of macOS. Killing it can break a system feature until macOS starts it again.")
             } else if let app = Self.owningApp(path) {
                 parts.append("This is part of \(app). Killing it can make \(app) misbehave or quit.")
             } else if Self.databases.contains(where: { (path as NSString).lastPathComponent.lowercased().hasPrefix($0) }) {
@@ -955,7 +955,7 @@ struct PortsView: View {
             case nil:
                 EmptyView()
             }
-            KeyHint(label: "Switch View", keys: ["⇥"])
+            KeyHint(label: "View", keys: ["⇥"])
         }
         .font(.system(size: 11.5))
         .lineLimit(1)
