@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 // (sidebar, pie preview, buttons); everything you read sits on plain grouped surfaces.
 
 enum SettingsTab: String, Hashable, CaseIterable, Identifiable {
-    case pie, search, shelf, screenshots, clipboard, snippets, files, general
+    case pie, search, shelf, screenshots, clipboard, snippets, files, ports, general
 
     var id: String { rawValue }
 
@@ -21,6 +21,7 @@ enum SettingsTab: String, Hashable, CaseIterable, Identifiable {
         case .clipboard: return "Clipboard History"
         case .snippets: return "Snippets"
         case .files: return "Files"
+        case .ports: return "Local Ports"
         case .general: return "General"
         }
     }
@@ -34,6 +35,7 @@ enum SettingsTab: String, Hashable, CaseIterable, Identifiable {
         case .clipboard: return "clipboard.fill"
         case .snippets: return "text.quote"
         case .files: return "folder.fill"
+        case .ports: return "network"
         case .general: return "gearshape.fill"
         }
     }
@@ -47,6 +49,7 @@ enum SettingsTab: String, Hashable, CaseIterable, Identifiable {
         case .clipboard: return .orange
         case .snippets: return .green
         case .files: return .teal
+        case .ports: return .cyan
         case .general: return .gray
         }
     }
@@ -60,6 +63,7 @@ enum SettingsTab: String, Hashable, CaseIterable, Identifiable {
         case .clipboard: return "Everything you copy, kept so you can search it and paste it again."
         case .snippets: return "Text you use again and again. Type a keyword anywhere and it turns into the snippet."
         case .files: return "Your downloads and saved files, sorted by type with a preview. Nothing is moved."
+        case .ports: return "The dev servers running on this Mac: open one, jump to the terminal it runs in, or kill it."
         case .general: return "Startup, permissions and the app itself."
         }
     }
@@ -97,6 +101,7 @@ struct SettingsView: View {
                 case .clipboard: ClipboardSettings()
                 case .snippets: SnippetSettings(router: router)
                 case .files: FileSettings()
+                case .ports: PortSettings()
                 case .general: GeneralSettings()
                 }
             }
@@ -911,6 +916,27 @@ private struct SnippetEditor: View {
 }
 
 // MARK: Files
+
+private struct PortSettings: View {
+    var body: some View {
+        Pane(tab: .ports) {
+            Section {
+                ShortcutRow(shortcut: .ports)
+            } footer: {
+                Footnote("In the list, Return opens the server in your browser, ⌘Return shows the terminal or app it runs in, ⌘⇧C copies its address, ⌘R shows its folder in Finder and ⌃X kills it. Tab switches between dev servers and every port.")
+            }
+
+            Section {
+                LabeledContent("Dev servers", value: "Ports below 49152 that aren't part of macOS")
+                LabeledContent("All ports", value: "Everything your programs are listening on")
+            } header: {
+                SectionTitle("What's listed")
+            } footer: {
+                Footnote("Killing asks the program to quit, then forces it if it hasn't after a moment. Showing the exact tab works in Terminal and iTerm, and macOS asks once before Toolbelt can control them; other apps are brought to the front. Programs run by other users or by macOS as an administrator aren't listed.")
+            }
+        }
+    }
+}
 
 private struct FileSettings: View {
     @State private var folders = Settings.fileFolders

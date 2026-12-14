@@ -52,6 +52,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.addItem(ClosureMenuItem(titled("Browse Files", .files), symbol: "folder") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { app.files.open() }
         })
+        menu.addItem(ClosureMenuItem(titled("Local Ports", .ports), symbol: "network") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { app.ports.open() }
+        })
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem(titled("Screenshot to Clipboard", .screenshotToClipboard), symbol: "camera.viewfinder") {
             // Let the menu finish closing before the crosshair appears.

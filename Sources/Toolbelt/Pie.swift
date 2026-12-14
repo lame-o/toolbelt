@@ -27,7 +27,7 @@ struct PieSlice: Codable, Identifiable, Hashable {
 }
 
 enum BuiltinAction: String, CaseIterable {
-    case grabFiles, pasteFiles, screenshotToClipboard, screenshotToShelf, windowToClipboard, latestScreenshot, newShelf, clipboardShelf, clipboardHistory, searchSnippets, browseFiles, search
+    case grabFiles, pasteFiles, screenshotToClipboard, screenshotToShelf, windowToClipboard, latestScreenshot, newShelf, clipboardShelf, clipboardHistory, searchSnippets, browseFiles, localPorts, search
 
     var title: String {
         switch self {
@@ -42,6 +42,7 @@ enum BuiltinAction: String, CaseIterable {
         case .clipboardHistory: return "Clipboard History"
         case .searchSnippets: return "Search Snippets"
         case .browseFiles: return "Browse Files"
+        case .localPorts: return "Local Ports"
         case .search: return "Search"
         }
     }
@@ -59,6 +60,7 @@ enum BuiltinAction: String, CaseIterable {
         case .clipboardHistory: return "Search what you copied and paste it again"
         case .searchSnippets: return "Find a saved snippet and paste it"
         case .browseFiles: return "Recent downloads and saved files, by type, with previews"
+        case .localPorts: return "See the dev servers running on this Mac, open them or kill them"
         case .search: return "Find apps, files and settings, like Spotlight"
         }
     }
@@ -76,6 +78,7 @@ enum BuiltinAction: String, CaseIterable {
         case .clipboardHistory: return "clipboard"
         case .searchSnippets: return "text.quote"
         case .browseFiles: return "folder"
+        case .localPorts: return "network"
         case .search: return "magnifyingglass"
         }
     }
@@ -202,6 +205,7 @@ enum SliceRunner {
         case .clipboardHistory: app.clipboard.open()
         case .searchSnippets: app.snippets.open()
         case .browseFiles: app.files.open()
+        case .localPorts: app.ports.open()
         case .search: app.search.open()
         }
     }

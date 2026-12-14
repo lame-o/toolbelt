@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let snippets = SnippetPanelController()
     let files = FilesPanelController()
     let search = SearchPanelController()
+    let ports = PortsPanelController()
     /// The shelf grabbed files and screenshots collect on while it stays open.
     private var pocketShelfID: UUID?
 
@@ -133,7 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ShelfStore.shared.prune(keeping: openShelfIDs)
     }
 
-    /// Only one pop-up (pie, search, clipboard history, snippets, files) is up at a time: opening one closes the rest
+    /// Only one pop-up (pie, search, clipboard history, snippets, files, ports) is up at a time: opening one closes the rest
     /// first, in the same step, so two never share the screen however fast the shortcuts are pressed.
     func closePopups(except keep: AnyObject) {
         if keep !== pie, pie.isVisible { pie.close() }
@@ -141,6 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if keep !== snippets { snippets.close() }
         if keep !== files { files.close() }
         if keep !== search { search.close() }
+        if keep !== ports { ports.close() }
     }
 
     /// Registers every shortcut from Settings, or just one after it's changed. False if macOS refused one.
@@ -178,6 +180,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 registered = HotKeyCenter.shared.register(name, combo, onPress: { [weak self] in self?.snippets.toggle() })
             case .files:
                 registered = HotKeyCenter.shared.register(name, combo, onPress: { [weak self] in self?.files.toggle() })
+            case .ports:
+                registered = HotKeyCenter.shared.register(name, combo, onPress: { [weak self] in self?.ports.toggle() })
             }
             ok = ok && registered
         }
@@ -253,7 +257,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// render those views straight to a PNG. `--clipboard-history` opens the clipboard history, and
     /// `--clipboard-snapshot out.png` renders it (`--clipboard-query text` types a search first); `--snippets` and `--snippets-snapshot` do the same for the
     /// snippet search, `--files` and `--files-snapshot` do it for the file browser (`--files-select name` picks a file and
-    /// `--files-expand` opens its preview up), `--search text` opens the search with that typed (`--search-move 9,-9` presses ↓ nine times then ↑ nine, `--search-snapshot out.png` renders it), and `--snippet-expand text` prints a snippet with its placeholders filled in.
+    /// `--files-expand` opens its preview up), `--search text` opens the search with that typed (`--search-move 9,-9` presses ↓ nine times then ↑ nine, `--search-snapshot out.png` renders it), `--ports` opens the local ports (`--ports-all` lists every port, `--ports-select 3000` picks one, `--ports-kill 3000` kills one, `--ports-snapshot out.png` renders it), and `--snippet-expand text` prints a snippet with its placeholders filled in.
     private func handleTestArguments() {
         let args = CommandLine.arguments
         func value(_ flag: String) -> String? {
@@ -291,6 +295,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let moves = value("--search-move") { search.moveForTesting(moves.split(separator: ",").compactMap { Int($0) }) }
             if let out = value("--search-snapshot") {
                 Self.snapshot(after: 2.5, search.contentView, to: URL(fileURLWithPath: out)) { [search] in FileHandle.standardError.write((search.debugState + "\n").data(using: .utf8)!) }
+            }
+        }
+        if args.contains("--ports") || value("--ports-snapshot") != nil {
+            ports.open()
+            if args.contains("--ports-all") { ports.showAllForTesting() }
+            if let port = value("--ports-select").flatMap(Int.init) { ports.selectForTesting(port: port, kill: false) }
+            if let port = value("--ports-kill").flatMap(Int.init) { ports.selectForTesting(port: port, kill: true) }
+            if let out = value("--ports-snapshot") {
+                Self.snapshot(after: 2, ports.contentView, to: URL(fileURLWithPath: out)) {}
             }
         }
         if args.contains("--snippets") || value("--snippets-snapshot") != nil {
@@ -376,7 +389,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Captures the staged scene with ScreenCaptureKit (needs Screen Recording), then quits.
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { [weak self] in
                 guard let self else { return }
-                let rect = self.pie.isVisible ? self.pie.frame.insetBy(dx: -60, dy: -60) : self.captureRect(shelf: shelf)
+                let rect = self.pie.isVisible ? self.pie.frame.insetBy(dx: -60, dy: -60)
+                    : self.ports.isVisible ? self.ports.frame.insetBy(dx: -40, dy: -40) : self.captureRect(shelf: shelf)
                 guard let rect else { NSApp.terminate(nil); return }
                 let top = NSScreen.screens[0].frame.maxY - rect.maxY
                 let cgRect = CGRect(x: rect.minX, y: top, width: rect.width, height: rect.height)

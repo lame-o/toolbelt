@@ -12,7 +12,7 @@
 	<key>CFBundleVersion</key><string>2</string>
 	<key>LSMinimumSystemVersion</key><string>26.0</string>
 	<key>LSUIElement</key><true/>
-	<key>NSAppleEventsUsageDescription</key><string>Toolbelt asks Finder which files are selected when you grab them.</string>
+	<key>NSAppleEventsUsageDescription</key><string>Toolbelt asks Finder which files are selected when you grab them, and asks your terminal to show the tab a local server runs in.</string>
 	<key>NSDownloadsFolderUsageDescription</key><string>Toolbelt lists your downloads in its file browser.</string>
 	<key>NSDesktopFolderUsageDescription</key><string>Toolbelt copies new screenshots to the clipboard and lists Desktop files in its file browser.</string>
 	<key>NSDocumentsFolderUsageDescription</key><string>Toolbelt lists the files in folders you add to its file browser.</string>

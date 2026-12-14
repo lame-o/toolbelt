@@ -37,6 +37,7 @@ no account and sends nothing anywhere.
 - **Clipboard history.** Search everything you copied and paste it again.
 - **Snippets.** Save text you reuse, then paste it from a search or by typing a keyword.
 - **File browser.** Your downloads and saved files sorted by type with a live preview, without moving any of them.
+- **Local ports.** See the dev servers running on your Mac, open one, jump to the terminal it runs in, or kill it.
 
 ## Shortcuts
 
@@ -52,6 +53,7 @@ no account and sends nothing anywhere.
 | <kbd>⌥</kbd> <kbd>V</kbd> | Open the clipboard history |
 | <kbd>⌥</kbd> <kbd>S</kbd> | Search snippets |
 | <kbd>⌥</kbd> <kbd>F</kbd> | Browse files |
+| <kbd>⌥</kbd> <kbd>P</kbd> | Show local ports |
 | Shake while dragging | Open a shelf under the pointer |
 
 Every shortcut can be changed or turned off in Settings. Everything is also in the menu bar menu.
@@ -278,6 +280,26 @@ defaults delete io.github.lame-o.toolbelt
 rm -rf ~/Library/Application\ Support/Toolbelt
 ```
 
+## Local ports
+
+Press <kbd>⌥</kbd> <kbd>P</kbd> to see what's listening on this Mac: each dev server's port, what it is (`vite`,
+`http.server`, `postgres`), the folder it was started in, the command line, when it started and where it runs
+(say, "Claude Code in Ghostty"). The list refreshes while it's open, and you can search it by port, name or folder.
+
+| Key | What it does |
+| --- | --- |
+| <kbd>↩</kbd> | Opens `http://localhost:<port>` in your browser |
+| <kbd>⌘</kbd> <kbd>↩</kbd> | Shows the terminal or app the server runs in |
+| <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>C</kbd> | Copies the address |
+| <kbd>⌘</kbd> <kbd>R</kbd> | Shows its folder in Finder |
+| <kbd>⌃</kbd> <kbd>X</kbd> | Kills it: asks it to quit, then forces it if it hasn't after a moment |
+| <kbd>⇥</kbd> | Switches between dev servers and every port |
+
+Dev servers are ports below 49152 that don't belong to macOS; the rest (AirDrop, helper ports apps open at random)
+are under All Ports. A server that other devices on your network can reach is flagged. In Terminal and iTerm,
+showing a server selects its exact tab (macOS asks once before Toolbelt can control them); other apps are brought
+to the front. Programs run by other users aren't listed.
+
 ## How it's built
 
 There's no Xcode project and no dependencies: `build.sh` calls `swiftc` on `Sources/Toolbelt` and assembles the bundle.
@@ -291,6 +313,7 @@ There's no Xcode project and no dependencies: `build.sh` calls `swiftc` on `Sour
 | `ClipboardHistory.swift`, `ClipboardPanel.swift` | The clipboard history: watcher, saved entries and the window |
 | `Snippets.swift`, `SnippetPanel.swift` | Snippets: the saved list, placeholders, keyword expansion and the search window |
 | `FilesPanel.swift` | The file browser: folder scan, the window and its previews |
+| `PortsPanel.swift` | Local ports: the scan for listening programs, the window, and showing or killing a server |
 | `HotKeys.swift` | Rebindable global shortcuts, with key-release events for hold-to-pick |
 | `SettingsView.swift` | The Settings window |
 | `ShakeDetector.swift`, `Shelf*.swift`, `ItemViews.swift` | The shelf |

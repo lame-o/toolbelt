@@ -6,7 +6,7 @@ enum Settings {
 
     /// Every rebindable shortcut, with its default.
     enum Shortcut: String, CaseIterable {
-        case pie, search, grabFiles, pasteFiles, newShelf, clipboardShelf, screenshotToClipboard, screenshotToShelf, clipboardHistory, snippets, files
+        case pie, search, grabFiles, pasteFiles, newShelf, clipboardShelf, screenshotToClipboard, screenshotToShelf, clipboardHistory, snippets, files, ports
 
         var title: String {
             switch self {
@@ -21,6 +21,7 @@ enum Settings {
             case .clipboardHistory: return "Open clipboard history"
             case .snippets: return "Search snippets"
             case .files: return "Browse files"
+            case .ports: return "Show local ports"
             }
         }
 
@@ -37,6 +38,7 @@ enum Settings {
             case .clipboardHistory: return KeyCombo(keyCode: kVK_ANSI_V, modifiers: optionKey)
             case .snippets: return KeyCombo(keyCode: kVK_ANSI_S, modifiers: optionKey)
             case .files: return KeyCombo(keyCode: kVK_ANSI_F, modifiers: optionKey)
+            case .ports: return KeyCombo(keyCode: kVK_ANSI_P, modifiers: optionKey)
             }
         }
 
