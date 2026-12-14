@@ -19,15 +19,15 @@ swiftc -O -swift-version 5 -target arm64-apple-macosx26.0 -sdk "$sdk" \
   $flags -j 1 -num-threads 1 \
   Sources/Toolbelt/*.swift -o build/Toolbelt
 
-if [[ ! -f Resources/AppIcon.icns ]]; then
+icon=Resources/AppIcon-Pocket.icns
+if [[ ! -f $icon ]]; then
   iconset=build/AppIcon.iconset
   rm -rf $iconset && mkdir -p $iconset
-  swiftc scripts/make_icon.swift -o build/make_icon && build/make_icon build/icon-1024.png
   for s in 16 32 128 256 512; do
-    sips -z $s $s build/icon-1024.png --out $iconset/icon_${s}x${s}.png >/dev/null
-    sips -z $((s*2)) $((s*2)) build/icon-1024.png --out $iconset/icon_${s}x${s}@2x.png >/dev/null
+    sips -z $s $s docs/icon-pocket.png --out $iconset/icon_${s}x${s}.png >/dev/null
+    sips -z $((s*2)) $((s*2)) docs/icon-pocket.png --out $iconset/icon_${s}x${s}@2x.png >/dev/null
   done
-  iconutil -c icns $iconset -o Resources/AppIcon.icns
+  iconutil -c icns $iconset -o $icon
 fi
 
 app=build/Toolbelt.app
@@ -35,7 +35,7 @@ rm -rf $app
 mkdir -p $app/Contents/MacOS $app/Contents/Resources
 cp build/Toolbelt $app/Contents/MacOS/Toolbelt
 cp Resources/Info.plist $app/Contents/Info.plist
-cp Resources/AppIcon.icns $app/Contents/Resources/AppIcon.icns
+cp $icon $app/Contents/Resources/AppIcon.icns
 # Sign with a stable local identity when there is one, so macOS keeps permission grants across rebuilds.
 identity=$(security find-identity -p codesigning 2>/dev/null | awk '/"Local Code Signing"/ {print $2; exit}')
 codesign --force --sign "${identity:--}" $app

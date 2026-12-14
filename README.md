@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/icon.png" width="128" height="128" alt="Toolbelt app icon: a glass pie wheel with one glowing slice">
+  <img src="docs/icon-pocket.png" width="128" height="128" alt="Toolbelt’s orange pocket holding a cursor and a blue folder">
 </p>
 
 <h1 align="center">Toolbelt</h1>
@@ -321,7 +321,8 @@ There's no Xcode project and no dependencies: `build.sh` calls `swiftc` on `Sour
 Event monitors and timers only run while they're needed (while the pie is open, or while the mouse button is held
 down), so Toolbelt sits at 0% CPU the rest of the time. The one exception is the clipboard history's change-count check.
 
-`scripts/snapshots.sh` retakes the screenshots in `docs/`, and `scripts/make_icon.swift` draws the app icon.
+`scripts/snapshots.sh` retakes the screenshots in `docs/`. If `Resources/AppIcon-Pocket.icns` is missing,
+`build.sh` recreates it from `docs/icon-pocket.png`.
 
 ## Credits
 

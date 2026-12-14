@@ -15,13 +15,58 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     func install() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let image = NSImage(systemSymbolName: "circle.grid.cross", accessibilityDescription: "Toolbelt")
-        image?.isTemplate = true
-        item.button?.image = image
+        item.button?.image = Self.pocketIcon
         menu.delegate = self
         item.menu = menu
         statusItem = item
     }
+
+    // A cursor and folder tucked into a pocket. AppKit tints the template for the menu bar.
+    private static let pocketIcon: NSImage = {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.saveGState()
+            defer { context.restoreGState() }
+            context.setFillColor(NSColor.black.cgColor)
+            context.setStrokeColor(NSColor.black.cgColor)
+            context.setLineJoin(.round)
+            context.setLineWidth(0.75)
+
+            context.addLines(between: [
+                CGPoint(x: 1.75, y: 1), CGPoint(x: 7.75, y: 5), CGPoint(x: 5.5, y: 5.5),
+                CGPoint(x: 6.6, y: 8), CGPoint(x: 4.9, y: 7.75), CGPoint(x: 4, y: 6.1),
+                CGPoint(x: 2.25, y: 7.25)
+            ])
+            context.closePath()
+            context.addLines(between: [
+                CGPoint(x: 9.25, y: 8), CGPoint(x: 10.25, y: 1.75), CGPoint(x: 12.75, y: 2.1),
+                CGPoint(x: 13.5, y: 3.25), CGPoint(x: 16.5, y: 3.75), CGPoint(x: 16, y: 7.25)
+            ])
+            context.closePath()
+            context.drawPath(using: .fillStroke)
+
+            context.move(to: CGPoint(x: 1, y: 8.75))
+            context.addQuadCurve(to: CGPoint(x: 17, y: 8.75), control: CGPoint(x: 9, y: 10.75))
+            context.addArc(tangent1End: CGPoint(x: 17, y: 17), tangent2End: CGPoint(x: 9, y: 17), radius: 3.5)
+            context.addArc(tangent1End: CGPoint(x: 1, y: 17), tangent2End: CGPoint(x: 1, y: 9), radius: 3.5)
+            context.fillPath()
+
+            // Cut the Option symbol out of the pocket.
+            context.setBlendMode(.clear)
+            context.setLineWidth(1.4)
+            context.addLines(between: [
+                CGPoint(x: 5, y: 11.75), CGPoint(x: 7.5, y: 11.75),
+                CGPoint(x: 10, y: 15), CGPoint(x: 12.5, y: 15)
+            ])
+            context.move(to: CGPoint(x: 10, y: 11.75))
+            context.addLine(to: CGPoint(x: 13, y: 11.75))
+            context.strokePath()
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "Toolbelt"
+        return image
+    }()
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         rebuild()
