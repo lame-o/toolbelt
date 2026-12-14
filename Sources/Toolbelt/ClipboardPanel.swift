@@ -128,6 +128,11 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         startMonitoring()
     }
 
+    /// Fills in the search field, for tests.
+    func search(_ query: String) {
+        model.query = query
+    }
+
     func close() {
         guard panel.isVisible else { return }
         stopMonitoring()
@@ -230,7 +235,8 @@ struct ClipboardView: View {
                         .frame(width: 300)
                     Divider()
                     if let selected {
-                        ClipDetail(entry: selected).id(selected.id)
+                        ClipDetail(entry: selected, query: model.query.trimmingCharacters(in: .whitespaces))
+                            .id(selected.id)
                     }
                 }
             }
@@ -453,9 +459,139 @@ private struct ClipIcon: View {
     }
 }
 
+/// The part of a copied text the preview draws, and where the search turns up in it.
+private struct ClipExcerpt {
+    let text: String
+    let matches: [NSRange]
+
+    /// The first `limit` characters, or, when the first match lies beyond them, a stretch that starts a little before it.
+    init(_ full: String, query: String, limit: Int) {
+        let source = full as NSString
+        var start = 0
+        if !query.isEmpty {
+            let first = source.range(of: query, options: .caseInsensitive,
+                                     range: NSRange(location: 0, length: source.length), locale: .current)
+            if first.location != NSNotFound, NSMaxRange(first) > limit {
+                start = max(0, first.location - limit / 10)
+            }
+        }
+        let range = source.rangeOfComposedCharacterSequences(
+            for: NSRange(location: start, length: min(limit, source.length - start)))
+        let shown = (range.location > 0 ? "…" : "") + source.substring(with: range)
+        text = shown
+
+        var found: [NSRange] = []
+        if !query.isEmpty {
+            let shown = shown as NSString
+            var rest = NSRange(location: 0, length: shown.length)
+            while rest.length > 0 {
+                let match = shown.range(of: query, options: .caseInsensitive, range: rest, locale: .current)
+                guard match.location != NSNotFound, match.length > 0 else { break }
+                found.append(match)
+                rest = NSRange(location: NSMaxRange(match), length: shown.length - NSMaxRange(match))
+            }
+        }
+        matches = found
+    }
+}
+
+/// Copied text, with every search match marked and the first one scrolled into view, the way Find does it.
+private struct ClipTextPreview: NSViewRepresentable {
+    let text: String
+    let query: String
+    let limit: Int
+    let color: NSColor
+
+    final class Coordinator {
+        var text: String?
+        var query: String?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> MatchScrollView { MatchScrollView() }
+
+    func updateNSView(_ view: MatchScrollView, context: Context) {
+        let shown = context.coordinator
+        guard shown.text != text || shown.query != query else { return }
+        shown.text = text
+        shown.query = query
+
+        let excerpt = ClipExcerpt(text, query: query, limit: limit)
+        let string = NSMutableAttributedString(string: excerpt.text, attributes: [
+            .font: NSFont.systemFont(ofSize: 13),
+            .foregroundColor: color,
+        ])
+        for (index, match) in excerpt.matches.enumerated() {
+            // The first match, the one scrolled to, is the stronger yellow.
+            string.addAttributes([
+                .backgroundColor: index == 0 ? NSColor.systemYellow : NSColor.systemYellow.withAlphaComponent(0.45),
+                .foregroundColor: index == 0 ? NSColor.black : color,
+            ], range: match)
+        }
+        view.show(string, scrollTo: excerpt.matches.first)
+    }
+}
+
+/// A read-only text view that can bring a range into view once it knows its own size.
+private final class MatchScrollView: NSScrollView {
+    private let textView = NSTextView(usingTextLayoutManager: false)
+    private var pending: NSRange?
+
+    init() {
+        super.init(frame: .zero)
+        drawsBackground = false
+        hasVerticalScroller = true
+        autohidesScrollers = true
+        textView.isEditable = false
+        // Not selectable, so a click here never takes the keyboard from the search field.
+        textView.isSelectable = false
+        textView.drawsBackground = false
+        textView.textContainerInset = NSSize(width: 14, height: 14)
+        textView.textContainer?.lineFragmentPadding = 0
+        textView.textContainer?.widthTracksTextView = true
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        documentView = textView
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func show(_ string: NSAttributedString, scrollTo range: NSRange?) {
+        textView.textStorage?.setAttributedString(string)
+        pending = range
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        if textView.frame.width != contentSize.width {
+            textView.setFrameSize(NSSize(width: contentSize.width, height: textView.frame.height))
+        }
+        guard let range = pending, contentSize.width > 0,
+              let manager = textView.layoutManager, let container = textView.textContainer else { return }
+        pending = nil
+        manager.ensureLayout(for: container)
+        textView.sizeToFit()
+        var rect = manager.boundingRect(forGlyphRange: manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil),
+                                        in: container)
+        rect.origin.y += textView.textContainerOrigin.y
+        // Leave it alone while the match is comfortably on screen, so typing doesn't make the text jump.
+        let visible = contentView.bounds
+        guard rect.minY < visible.minY + 14 || rect.maxY > visible.maxY - 14 else { return }
+        let top = max(0, min(rect.midY - visible.height / 3, textView.frame.height - visible.height))
+        contentView.scroll(to: NSPoint(x: 0, y: top))
+        reflectScrolledClipView(contentView)
+    }
+}
+
 /// The right side: what the entry holds, then facts about it.
 private struct ClipDetail: View {
     let entry: ClipEntry
+    /// What the search field holds, marked wherever it turns up in the text.
+    let query: String
     /// Enough to see what it is; drawing megabytes of text would stall the window.
     private static let previewLimit = 20_000
 
@@ -487,13 +623,8 @@ private struct ClipDetail: View {
     @ViewBuilder private var preview: some View {
         switch entry.kind {
         case .text, .link:
-            ScrollView {
-                Text(String((entry.text ?? "").prefix(Self.previewLimit)))
-                    .font(.system(size: 13))
-                    .foregroundStyle(entry.kind == .link ? Color.accentColor : Color.primary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(14)
-            }
+            ClipTextPreview(text: entry.text ?? "", query: query, limit: Self.previewLimit,
+                            color: entry.kind == .link ? .controlAccentColor : .labelColor)
         case .color:
             let text = (entry.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             VStack(spacing: 12) {

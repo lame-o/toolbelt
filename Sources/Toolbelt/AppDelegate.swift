@@ -251,7 +251,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// (so screenshots show nothing personal), `--glow` holds the notch glow, and `--rect-out file` writes the
     /// rect to screenshot as `x,y,w,h` for `screencapture -R`. `--settings-snapshot`/`--glow-snapshot out.png`
     /// render those views straight to a PNG. `--clipboard-history` opens the clipboard history, and
-    /// `--clipboard-snapshot out.png` renders it; `--snippets` and `--snippets-snapshot` do the same for the
+    /// `--clipboard-snapshot out.png` renders it (`--clipboard-query text` types a search first); `--snippets` and `--snippets-snapshot` do the same for the
     /// snippet search, `--files` and `--files-snapshot` do it for the file browser (`--files-select name` picks a file and
     /// `--files-expand` opens its preview up), `--search text` opens the search with that typed (`--search-move 9,-9` presses ↓ nine times then ↑ nine, `--search-snapshot out.png` renders it), and `--snippet-expand text` prints a snippet with its placeholders filled in.
     private func handleTestArguments() {
@@ -301,6 +301,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if args.contains("--clipboard-history") || value("--clipboard-snapshot") != nil {
             clipboard.open()
+            if let query = value("--clipboard-query") { clipboard.search(query) }
             if let out = value("--clipboard-snapshot") {
                 Self.snapshot(after: 1.2, clipboard.contentView, to: URL(fileURLWithPath: out)) { [clipboard] in
                     FileHandle.standardError.write("clipboard first responder: \(clipboard.firstResponderDescription)\n".data(using: .utf8)!)
